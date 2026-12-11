@@ -1,0 +1,70 @@
+{
+  "name": "Indoor Navigator",
+  "short_name": "Navigator",
+  "description": "Indoor navigation with accessible routes and live obstacle reports",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eef3f2",
+  "theme_color": "#0e7c7b",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "orientation": "portrait-primary",
+  "categories": [
+    "navigation",
+    "utilities"
+  ],
+  "shortcuts": [
+    {
+      "name": "Nearest restroom",
+      "short_name": "Restroom",
+      "url": "/?near=wc",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Nearest accessible restroom",
+      "short_name": "Accessible",
+      "url": "/?near=wca",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Nearest entrance",
+      "short_name": "Entrance",
+      "url": "/?near=ent",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

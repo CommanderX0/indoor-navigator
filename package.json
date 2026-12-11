@@ -1,0 +1,1 @@
+{"name":"indoor-navigator","version":"1.0.0","description":"Indoor navigation web app with accessibility-aware routing and obstacle reports","scripts":{"start":"node server/index.js","test":"node --test tests/*.test.js"},"engines":{"node":">=22.13"},"license":"MIT"}
