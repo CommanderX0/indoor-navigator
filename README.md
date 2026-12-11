@@ -1,4 +1,4 @@
-# Indoor Navigator
+# Darb
 
 Mobile-first indoor navigation for large buildings (campuses, hospitals, malls): shortest routes across floors, an **accessible mode** that avoids escalators,
 crowd-sourced obstacle reports that change the route automatically, and a **built-in map editor** so a new building can be added without writing code.
