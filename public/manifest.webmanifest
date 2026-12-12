@@ -1,12 +1,19 @@
 {
-  "name": "Indoor Navigator",
-  "short_name": "Navigator",
-  "description": "Indoor navigation with accessible routes and live obstacle reports",
-  "start_url": "/",
+  "id": "/",
+  "name": "Darb | درب",
+  "short_name": "Darb",
+  "description": "مساعد للملاحة الداخلية وإيجاد الأماكن داخل المباني.",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
   "background_color": "#eef3f2",
   "theme_color": "#0e7c7b",
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -27,38 +34,15 @@
       "purpose": "maskable"
     }
   ],
-  "orientation": "portrait-primary",
   "categories": [
     "navigation",
     "utilities"
   ],
   "shortcuts": [
     {
-      "name": "Nearest restroom",
-      "short_name": "Restroom",
-      "url": "/?near=wc",
-      "icons": [
-        {
-          "src": "/icons/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "Nearest accessible restroom",
-      "short_name": "Accessible",
-      "url": "/?near=wca",
-      "icons": [
-        {
-          "src": "/icons/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "Nearest entrance",
-      "short_name": "Entrance",
-      "url": "/?near=ent",
+      "name": "Open Darb",
+      "short_name": "Darb",
+      "url": "/",
       "icons": [
         {
           "src": "/icons/icon-192.png",

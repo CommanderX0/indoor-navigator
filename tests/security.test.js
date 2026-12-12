@@ -21,7 +21,7 @@ async function boot(opts = {}) {
   const tokenFrom = (i = sent.length - 1) => sent[i].text.match(/#(?:verify|reset)=([\w-]+)/)[1];
   return { db, sent, server, base, call, tokenFrom };
 }
-const user = (email) => ({ name: 'Some User', email, password: 'password123', role: 'student' });
+const user = (email) => ({ name: 'Some User', email, password: 'password123', role: 'student', termsAccepted: true });
 
 test('login is locked after repeated failures, then recovers on success path', async () => {
   const { call, server } = await boot();
@@ -128,4 +128,27 @@ test('first-run admin gets a random password unless ADMIN_PASSWORD is set', () =
   try { openDb(':memory:'); } finally { console.log = log; process.env.ADMIN_PASSWORD = saved; }
   assert.match(out, /password: \S{10,}/);
   assert.ok(!out.includes('Admin@12345'));
+});
+
+
+test('protected backup endpoint streams a SQLite snapshot only with its job token', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'darb-remote-backup-'));
+  const file = path.join(dir, 'darb.db'), db = openDb(file);
+  const oldToken = process.env.BACKUP_JOB_TOKEN;
+  process.env.BACKUP_JOB_TOKEN = 'long-test-backup-token-123456';
+  const server = createApp(db, { backup: () => openDb.backup(db, file) });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const url = `http://localhost:${server.address().port}/api/ops/backup`;
+  try {
+    assert.strictEqual((await fetch(url)).status, 401);
+    assert.strictEqual((await fetch(url, { headers: { Authorization: 'Bearer wrong' } })).status, 401);
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${process.env.BACKUP_JOB_TOKEN}` } });
+    assert.strictEqual(response.status, 200);
+    assert.match(response.headers.get('content-disposition'), /darb-.*\.db/);
+    assert.ok((await response.arrayBuffer()).byteLength > 0);
+  } finally {
+    server.close(); db.close();
+    if (oldToken === undefined) delete process.env.BACKUP_JOB_TOKEN; else process.env.BACKUP_JOB_TOKEN = oldToken;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

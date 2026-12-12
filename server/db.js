@@ -8,26 +8,25 @@ const { hashPassword } = require('./auth');
 /** Database lives in a fixed folder (not inside the project) so updating/moving the project never loses accounts. */
 function resolveFile() {
   if (process.env.DB_FILE) return process.env.DB_FILE;
-  const dir = path.join(os.homedir(), 'IndoorNavigator');
+  const dir = path.join(os.homedir(), 'Darb');
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'navigator.db');
+  const file = path.join(dir, 'darb.db');
   if (!fs.existsSync(file)) {   // one-time import of a database created by an older version
-    for (const old of [path.resolve('data.db'), path.join(__dirname, '..', 'data.db')]) {
+    for (const old of [path.join(os.homedir(), 'IndoorNavigator', 'navigator.db'), path.resolve('data.db'), path.join(__dirname, '..', 'data.db')]) {
       if (fs.existsSync(old)) { fs.copyFileSync(old, file); console.log('Imported existing accounts from', old); break; }
     }
   }
   return file;
 }
 
-/** Venue #1: the bundled sample building (so a fresh install is usable immediately). */
+/** Seed the Bibliotheca Alexandrina E-level schematic pilot on a fresh database. */
 function seedVenue(db) {
   if (db.prepare('SELECT 1 FROM venues').get()) return;
-  const dir = path.join(__dirname, '..', 'public', 'data');
-  if (!fs.existsSync(path.join(dir, 'map.json'))) return;
-  const map = fs.readFileSync(path.join(dir, 'map.json'), 'utf8');
-  const spaces = fs.existsSync(path.join(dir, 'spaces.json')) ? fs.readFileSync(path.join(dir, 'spaces.json'), 'utf8') : null;
+  const pilotFile = path.join(__dirname, '..', 'public', 'data', 'bibalex-e-pilot.json');
+  if (!fs.existsSync(pilotFile)) return;
+  const pilot = JSON.parse(fs.readFileSync(pilotFile, 'utf8'));
   db.prepare('INSERT INTO venues(slug,name_ar,name_en,map,spaces,places,published,created_at) VALUES(?,?,?,?,?,?,1,?)')
-    .run('demo-faculty', 'مبنى كلية تجريبي', 'Demo faculty building', map, spaces, JSON.parse(map).P.length, Date.now());
+    .run('bibalex-e-pilot', 'مكتبة الإسكندرية — المستوى E (رسم تخطيطي مستند إلى الدليل الرسمي)', 'Bibliotheca Alexandrina — E Level (Official-guide schematic redraw)', JSON.stringify(pilot.map), JSON.stringify(pilot.spaces), pilot.map.P.length, Date.now());
 }
 
 function openDb(file = resolveFile()) {
@@ -38,7 +37,7 @@ function openDb(file = resolveFile()) {
       id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
       salt TEXT NOT NULL, hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK(role IN ('student','community','admin')),
-      verified INTEGER NOT NULL DEFAULT 0, tv INTEGER NOT NULL DEFAULT 0, blocked INTEGER NOT NULL DEFAULT 0);
+      verified INTEGER NOT NULL DEFAULT 0, tv INTEGER NOT NULL DEFAULT 0, blocked INTEGER NOT NULL DEFAULT 0, terms_accepted_at INTEGER);
     CREATE TABLE IF NOT EXISTS venues(
       id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, name_ar TEXT NOT NULL, name_en TEXT NOT NULL,
       map TEXT NOT NULL, spaces TEXT, plans TEXT, places INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1,
@@ -76,9 +75,10 @@ function openDb(file = resolveFile()) {
   seedVenue(db);
   if (!cols('users').includes('blocked')) db.exec('ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0');
   if (!cols('users').includes('tv')) db.exec('ALTER TABLE users ADD COLUMN tv INTEGER NOT NULL DEFAULT 0');
+  if (!cols('users').includes('terms_accepted_at')) db.exec('ALTER TABLE users ADD COLUMN terms_accepted_at INTEGER');
 
   if (!db.prepare('SELECT 1 FROM users WHERE role=?').get('admin')) {
-    const email = (process.env.ADMIN_EMAIL || 'admin@navigator.local').toLowerCase();
+    const email = (process.env.ADMIN_EMAIL || 'admin@darb.local').toLowerCase();
     const generated = !process.env.ADMIN_PASSWORD;
     const password = process.env.ADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
     const { salt, hash } = hashPassword(password);
@@ -94,12 +94,24 @@ function backup(db, file, keep = Number(process.env.BACKUP_KEEP) || 7) {
   const dir = path.join(path.dirname(path.resolve(file)), 'backups');
   fs.mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 13);   // YYYYMMDDHH
-  const dest = path.join(dir, `navigator-${stamp}.db`);
+  const dest = path.join(dir, `darb-${stamp}.db`);
   if (fs.existsSync(dest)) fs.rmSync(dest);
   db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
-  fs.readdirSync(dir).filter((f) => /^navigator-\d+\.db$/.test(f)).sort().slice(0, -keep).forEach((f) => fs.rmSync(path.join(dir, f)));
+  fs.readdirSync(dir).filter((f) => /^(?:darb|navigator)-\d+\.db$/.test(f)).sort().slice(0, -keep).forEach((f) => fs.rmSync(path.join(dir, f)));
   return dest;
+}
+function prune(db, days = Number(process.env.DATA_RETENTION_DAYS) || 365) {
+  const cutoff = Date.now() - days * 864e5;
+  db.exec('BEGIN');
+  try {
+    db.prepare("DELETE FROM votes WHERE report_id IN (SELECT id FROM reports WHERE status IN ('resolved','rejected') AND COALESCE(expires_at,created_at)<?)").run(cutoff);
+    db.prepare("DELETE FROM reports WHERE status IN ('resolved','rejected') AND COALESCE(expires_at,created_at)<?").run(cutoff);
+    db.prepare('DELETE FROM audit WHERE at<?').run(cutoff);
+    db.prepare('DELETE FROM email_tokens WHERE used=1 OR expires_at<?').run(Date.now() - 30 * 864e5);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 openDb.resolveFile = resolveFile;
 openDb.backup = backup;
+openDb.prune = prune;
 module.exports = openDb;

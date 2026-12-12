@@ -1,14 +1,14 @@
-# Render blueprint (check Render's current docs: persistent disks may require a paid instance type).
+# Free Render deployment for a public read-only map preview only.
+# Filesystem is ephemeral; this service must not collect real accounts or reports.
 services:
   - type: web
-    name: indoor-navigator
+    name: darb-demo
     runtime: docker
+    plan: free
     healthCheckPath: /api/health
-    disk: { name: data, mountPath: /data, sizeGB: 1 }
     envVars:
       - { key: APP_SECRET, generateValue: true }
-      - { key: ADMIN_EMAIL, sync: false }
-      - { key: ADMIN_PASSWORD, sync: false }
-      - { key: BASE_URL, sync: false }        # https://<your-service>.onrender.com
-      - { key: RESEND_API_KEY, sync: false }  # enables verification + password-reset emails
-      - { key: MAIL_FROM, sync: false }       # e.g. "Navigator <no-reply@yourdomain.com>"
+      - { key: DB_FILE, value: /tmp/darb-demo.db }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: FORCE_HTTPS, value: "1" }
+      - { key: DEMO_MODE, value: "1" }

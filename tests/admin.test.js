@@ -17,8 +17,8 @@ async function boot(db = openDb(':memory:')) {
     const r = await fetch(base + '/api/' + p, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) }, body: body && JSON.stringify(body) });
     return { status: r.status, body: await r.json(), headers: r.headers };
   };
-  const admin = async () => (await call('login', 'POST', { email: 'admin@navigator.local', password: 'Admin@12345' })).body;
-  const reg = async (e) => (await call('register', 'POST', { name: 'User ' + e, email: e, password: 'password123', role: 'student' })).body;
+  const admin = async () => (await call('login', 'POST', { email: 'admin@darb.local', password: 'Admin@12345' })).body;
+  const reg = async (e) => (await call('register', 'POST', { name: 'User ' + e, email: e, password: 'password123', role: 'student', termsAccepted: true })).body;
   return { db, server, call, admin, reg };
 }
 
@@ -69,8 +69,8 @@ test('the last remaining admin cannot be blocked or demoted by another admin', a
   const a = (await admin()).token, u = await reg('x@t.com');
   await call(`users/${u.user.id}`, 'PATCH', { role: 'admin' }, a);
   const second = (await call('login', 'POST', { email: 'x@t.com', password: 'password123' })).body.token;
-  db.prepare("UPDATE users SET blocked=1 WHERE email='admin@navigator.local'").run();                       // first admin is out of the picture
-  const adminId = db.prepare("SELECT id FROM users WHERE email='admin@navigator.local'").get().id;
+  db.prepare("UPDATE users SET blocked=1 WHERE email='admin@darb.local'").run();                       // first admin is out of the picture
+  const adminId = db.prepare("SELECT id FROM users WHERE email='admin@darb.local'").get().id;
   assert.strictEqual((await call(`users/${adminId}`, 'PATCH', { role: 'student' }, second)).status, 200);  // already blocked: not an "active" admin
   server.close();
 });

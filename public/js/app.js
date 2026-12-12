@@ -1,8 +1,8 @@
-/* Indoor Navigator – browser client */
+/* Darb | درب – browser client */
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const T = {
-  ar: { title: 'دليل المبنى', search: 'ابحث عن مكان...', calc: 'ابدأ الاتجاهات', acc: 'مسار لذوي الهمم', accHint: 'بدون سلالم متحركة، بالمصاعد فقط', hint: 'اضغط على نقطتين في الخريطة، أو اسحب وكبّر.',
+  ar: { title: 'درب | طريقك داخل المبنى', search: 'ابحث عن مكان...', calc: 'ابدأ الاتجاهات', acc: 'مسار لذوي الهمم', accHint: 'بدون سلالم متحركة، بالمصاعد فقط', hint: 'اضغط على نقطتين في الخريطة، أو اسحب وكبّر.',
     tRoute: 'المسار', tReports: 'البلاغات', tAdmin: 'الإحصائيات', report: 'بلّغ عن عائق', reports: 'البلاغات الحالية', send: 'أرسل البلاغ', stats: 'إحصائيات',
     login: 'تسجيل الدخول', register: 'حساب جديد', logout: 'تسجيل الخروج', guest: 'تصفح كزائر', yourname: 'اسمك', email: 'البريد الإلكتروني', password: 'كلمة المرور (8 أحرف على الأقل)', hello: 'أهلاً', signin: 'دخول',
     student: 'طالب', community: 'زائر', admin: 'أدمن', maint: 'صيانة', elev: 'مصعد معطل', closed: 'طريق مغلق', crowd: 'ازدحام', pending: 'قيد المراجعة', active: 'نشط', resolved: 'تم الحل', rejected: 'مرفوض',
@@ -10,8 +10,8 @@ const T = {
     same: 'اختر مكانين مختلفين.', nopath: 'لا يوجد مسار متاح حالياً بسبب العوائق أو القيود.', m: 'متر', min: 'دقيقة', accBadge: 'لذوي الهمم', walkm: 'امشِ {m} متر', left: 'لف يسار', right: 'لف يمين',
     start: 'ابدأ من', arrive: 'وصول إلى', lift: 'المصعد', esc: 'السلم المتحرك', take: 'استخدم {x} من {a} إلى {b}',
     sent: 'تم إرسال البلاغ للمراجعة.', sentadm: 'تم تفعيل العائق مباشرة.', upd: 'تم التحديث. أعد حساب المسار.', none: 'لا توجد بلاغات.', totalUsers: 'المستخدمين', totalReports: 'البلاغات', topPlaces: 'أكتر الأماكن بلاغات', welcome: 'أهلاً بيك',
-    e_invalid_credentials: 'البريد أو كلمة المرور غير صحيحة.', e_email_taken: 'البريد ده مسجّل بالفعل.', e_invalid_input: 'راجع البيانات المدخلة.', e_duplicate: 'البلاغ ده موجود بالفعل.', e_unauthorized: 'سجّل الدخول الأول.', e_forbidden: 'مش مسموح لك بالعملية دي.', e_not_found: 'غير موجود.', e_server_error: 'حصل خطأ في السيرفر.' },
-  en: { title: 'Indoor Navigator', search: 'Search for a place...', calc: 'Get directions', acc: 'Accessible route', accHint: 'No escalators, lifts only', hint: 'Tap two points on the map, or drag and zoom.',
+    e_demo_mode: 'نسخة العرض لا تدعم الحسابات أو البلاغات.', e_invalid_credentials: 'البريد أو كلمة المرور غير صحيحة.', e_email_taken: 'البريد ده مسجّل بالفعل.', e_invalid_input: 'راجع البيانات المدخلة.', e_duplicate: 'البلاغ ده موجود بالفعل.', e_unauthorized: 'سجّل الدخول الأول.', e_forbidden: 'مش مسموح لك بالعملية دي.', e_not_found: 'غير موجود.', e_server_error: 'حصل خطأ في السيرفر.' },
+  en: { title: 'Darb | Indoor Navigation', search: 'Search for a place...', calc: 'Get directions', acc: 'Accessible route', accHint: 'No escalators, lifts only', hint: 'Tap two points on the map, or drag and zoom.',
     tRoute: 'Route', tReports: 'Reports', tAdmin: 'Statistics', report: 'Report an obstacle', reports: 'Current reports', send: 'Submit report', stats: 'Statistics',
     login: 'Sign in', register: 'Create account', logout: 'Sign out', guest: 'Continue as guest', yourname: 'Your name', email: 'Email', password: 'Password (min 8 characters)', hello: 'Hello', signin: 'Sign in',
     student: 'Student', community: 'Visitor', admin: 'Admin', maint: 'Maintenance', elev: 'Lift out of order', closed: 'Road closed', crowd: 'Crowded', pending: 'Pending', active: 'Active', resolved: 'Resolved', rejected: 'Rejected',
@@ -19,18 +19,25 @@ const T = {
     same: 'Pick two different places.', nopath: 'No route available right now because of obstacles or restrictions.', m: 'm', min: 'min', accBadge: 'Accessible', walkm: 'Walk {m} m', left: 'Turn left', right: 'Turn right',
     start: 'Start at', arrive: 'Arrive at', lift: 'the lift', esc: 'the escalator', take: 'Take {x} from {a} to {b}',
     sent: 'Report sent for review.', sentadm: 'Obstacle activated immediately.', upd: 'Updated. Recalculate the route.', none: 'No reports.', totalUsers: 'Users', totalReports: 'Reports', topPlaces: 'Most reported places', welcome: 'Welcome',
-    e_invalid_credentials: 'Wrong email or password.', e_email_taken: 'This email is already registered.', e_invalid_input: 'Please check the entered data.', e_duplicate: 'This report already exists.', e_unauthorized: 'Please sign in first.', e_forbidden: 'You are not allowed to do that.', e_not_found: 'Not found.', e_server_error: 'Server error.' }
+    e_demo_mode: 'Accounts are disabled in this public demo.', e_invalid_credentials: 'Wrong email or password.', e_email_taken: 'This email is already registered.', e_invalid_input: 'Please check the entered data.', e_duplicate: 'This report already exists.', e_unauthorized: 'Please sign in first.', e_forbidden: 'You are not allowed to do that.', e_not_found: 'Not found.', e_server_error: 'Server error.' }
 };
 Object.assign(T.ar, { editMap: 'تحرير خريطة المبنى', e_invalid_map: 'بيانات الخريطة غير صالحة. اضغط فحص وراجع.', e_not_connected: 'مينفعش النشر: فيه أماكن غير متصلة بباقي الشبكة.', nomap: 'المبنى ده لسه مفيهوش خريطة.', venues: 'المباني', published: 'منشور', draft: 'مسودة', places: 'مكان', publish: 'انشر', unpublish: 'إخفاء', adminEmail: 'إيميل مدير المبنى', addAdmin: 'إضافة مدير', newVenue: 'مبنى جديد', nameAr: 'الاسم بالعربي', nameEn: 'الاسم بالإنجليزي', create: 'إنشاء', adminAdded: 'تمت إضافة المدير.', venueDone: 'تم التحديث.', e_slug_taken: 'الاسم المختصر مستخدم بالفعل.', e_user_not_found: 'مفيش مستخدم بالإيميل ده.', forgot: 'نسيت كلمة المرور؟', sendLink: 'أرسل رابط الاستعادة', resetBtn: 'تعيين كلمة المرور', newPw: 'كلمة المرور الجديدة (8 أحرف على الأقل)', back: 'رجوع', forgotSent: 'لو الإيميل مسجّل عندنا، هيوصلك رابط الاستعادة خلال دقايق.', resetOk: 'تم تغيير كلمة المرور. سجّل الدخول بها.', verifyMsg: 'أكّد بريدك الإلكتروني (شيّك على الإيميل) عشان تقدر تبلّغ وتأكّد البلاغات.', resend: 'أعد الإرسال', verifyOk: 'تم تأكيد بريدك الإلكتروني ✓', verifySent: 'بعتنا لك رابط التأكيد على الإيميل.', e_too_many_requests: 'محاولات كتير. جرّب بعد شوية.', e_email_not_verified: 'لازم تأكّد بريدك الإلكتروني الأول.', e_invalid_token: 'الرابط غير صالح أو منتهي.' });
 Object.assign(T.en, { editMap: 'Edit building map', e_invalid_map: 'The map data is invalid. Run Check and review.', e_not_connected: 'Cannot publish: some places are not connected to the rest of the network.', nomap: 'This building has no map yet.', venues: 'Buildings', published: 'Published', draft: 'Draft', places: 'places', publish: 'Publish', unpublish: 'Unpublish', adminEmail: 'Building admin email', addAdmin: 'Add admin', newVenue: 'New building', nameAr: 'Arabic name', nameEn: 'English name', create: 'Create', adminAdded: 'Admin added.', venueDone: 'Updated.', e_slug_taken: 'That short name is already used.', e_user_not_found: 'No user with that email.', forgot: 'Forgot password?', sendLink: 'Send reset link', resetBtn: 'Set password', newPw: 'New password (min 8 characters)', back: 'Back', forgotSent: 'If that email is registered, a reset link is on its way.', resetOk: 'Password changed. Please sign in.', verifyMsg: 'Please confirm your email (check your inbox) to report and confirm obstacles.', resend: 'Resend', verifyOk: 'Email confirmed ✓', verifySent: 'We sent a confirmation link to your email.', e_too_many_requests: 'Too many attempts. Try again later.', e_email_not_verified: 'Please confirm your email first.', e_invalid_token: 'This link is invalid or has expired.' });
+
+Object.assign(T.ar, { pilotNotice: 'خريطة معاد رسمها تخطيطيًا استنادًا إلى دليل المستوى E الرسمي المنشور من مكتبة الإسكندرية. مواضع النقاط وشبكة الممرات تقريبية وليست رفعًا هندسيًا أو مسحًا ميدانيًا؛ لا تعتمد عليها للتنقل الفعلي أو الإتاحة. مسار ذوي الهمم والبلاغات معطّلان حتى التحقق الميداني وموافقة المكتبة.', pilotRouteBadge: 'مسار تخطيطي — غير معتمد ميدانيًا', pilotWalk: 'اتبع الخط التخطيطي على الخريطة حتى نقطة الانعطاف التالية' });
+Object.assign(T.en, { pilotNotice: 'A schematic redraw based on the Bibliotheca Alexandrina official public E-level guide. Point positions and aisle connections are approximate, not an architectural survey or field verification. Do not rely on this map for real navigation or accessibility. Accessible routing and obstacle reports remain disabled pending an on-site survey and venue approval.', pilotRouteBadge: 'Schematic route — not field-verified', pilotWalk: 'Follow the schematic line on the map to the next turn' });
 Object.assign(T.ar, { nearest: 'الأقرب إليك:', nearRestroom: 'دورة مياه', nearAccRestroom: 'دورة مياه لذوي الهمم', nearEntrance: 'مدخل', nearFood: 'أكل وشرب', nearNone: 'مفيش مكان من النوع ده متاح.', nearestIs: 'الأقرب:', share: 'مشاركة المسار', copied: 'تم نسخ الرابط.', routeChanged: 'المسار اتغيّر بسبب بلاغ جديد.', youAreHere: 'أنت هنا:', qrBtn: 'أكواد QR للأماكن', qrTitle: 'أكواد QR للأماكن', qrHint: 'اطبع الأكواد وعلّقها في أماكنها. لما حد يمسحها بكاميرا الموبايل، بيفتح التطبيق وبيبدأ المسار من مكانه.', qrNeedSave: 'بعض الأماكن ملهاش كود. افتح المحرر واحفظ الخريطة مرة عشان تتولد أكوادها.', qrLocal: 'تنبيه: الأكواد بتشاور على عنوان الجهاز الحالي (localhost). افتح التطبيق من رابطه النهائي قبل الطباعة.', print: 'طباعة', close: 'إغلاق' });
 Object.assign(T.en, { nearest: 'Nearest to you:', nearRestroom: 'Restroom', nearAccRestroom: 'Accessible restroom', nearEntrance: 'Entrance', nearFood: 'Food & drink', nearNone: 'No place of that kind is available.', nearestIs: 'Nearest:', share: 'Share route', copied: 'Link copied.', routeChanged: 'Your route changed because of a new report.', youAreHere: 'You are here:', qrBtn: 'QR codes for places', qrTitle: 'QR codes for places', qrHint: 'Print the codes and put them at their places. Scanning one with a phone camera opens the app with the route starting from there.', qrNeedSave: 'Some places have no code yet. Open the editor and save the map once to generate them.', qrLocal: 'Note: the codes point to this device (localhost). Open the app from its final URL before printing.', print: 'Print', close: 'Close' });
-Object.assign(T.ar, { iosInstall: 'على الآيفون: اضغط زر المشاركة ⬆️ في Safari ثم "إضافة إلى الشاشة الرئيسية".', install: '📲 ثبّت التطبيق', offlineMsg: 'أنت غير متصل بالإنترنت. بتشوف آخر بيانات محفوظة، والمسارات شغالة.', e_offline: 'لا يوجد اتصال بالإنترنت.', users: 'المستخدمون', activity: 'سجل العمليات', searchUsers: 'ابحث بالاسم أو الإيميل...', block: 'حظر', unblock: 'إلغاء الحظر', blocked: 'محظور', e_account_blocked: 'الحساب ده محظور. تواصل مع الإدارة.', e_last_admin: 'مينفعش: ده آخر أدمن نشط.',
+Object.assign(T.ar, { iosInstall: 'على الآيفون: افتح الموقع في Safari، اضغط زر المشاركة ⬆️ ثم اختر إضافة إلى الشاشة الرئيسية.', install: '📲 ثبّت التطبيق', installHelpAndroid: 'لتثبيت درب على Android: افتح الرابط في Chrome، اضغط ⋮ ثم اختر تثبيت التطبيق أو Add to Home screen.', installHelpDesktop: 'لتثبيت درب على الكمبيوتر: افتح الموقع في Chrome أو Edge، ثم اختر Install Darb من قائمة المتصفح أو أيقونة التثبيت بجوار شريط العنوان.', installHelpMac: 'على Mac: افتح الموقع في Safari، ثم من File اختر Add to Dock لإضافته كتطبيق.', installHelpOther: 'لأفضل تجربة تثبيت، افتح رابط درب في Chrome أو Microsoft Edge على الكمبيوتر، أو Chrome على Android، ثم اختر Install app / Add to Home screen.', offlineMsg: 'أنت غير متصل بالإنترنت. بتشوف آخر بيانات محفوظة، والمسارات شغالة.', e_offline: 'لا يوجد اتصال بالإنترنت.', users: 'المستخدمون', activity: 'سجل العمليات', searchUsers: 'ابحث بالاسم أو الإيميل...', block: 'حظر', unblock: 'إلغاء الحظر', blocked: 'محظور', e_account_blocked: 'الحساب ده محظور. تواصل مع الإدارة.', e_last_admin: 'مينفعش: ده آخر أدمن نشط.',
   a_report_status: 'غيّر حالة بلاغ', a_venue_create: 'أنشأ مبنى', a_venue_publish: 'نشر مبنى', a_venue_unpublish: 'أخفى مبنى', a_venue_rename: 'غيّر اسم مبنى', a_map_save: 'حفظ خريطة', a_admin_add: 'أضاف مدير مبنى', a_admin_remove: 'أزال مدير مبنى', a_user_block: 'حظر مستخدم', a_user_unblock: 'ألغى حظر', a_user_role: 'غيّر صلاحية', speak: 'اقرأ الاتجاهات', stopSpeak: 'إيقاف الصوت', noVoice: 'جهازك مفيهوش صوت عربي. ممكن تضيفه من إعدادات اللغة.', ok: 'تم' });
-Object.assign(T.en, { iosInstall: 'On iPhone: tap the Share button ⬆️ in Safari, then "Add to Home Screen".', install: '📲 Install app', offlineMsg: 'You are offline. Showing the last saved data; routing still works.', e_offline: 'No internet connection.', users: 'Users', activity: 'Activity log', searchUsers: 'Search by name or email...', block: 'Block', unblock: 'Unblock', blocked: 'Blocked', e_account_blocked: 'This account is blocked. Contact the administrators.', e_last_admin: 'Not allowed: this is the last active admin.',
+Object.assign(T.en, { iosInstall: 'On iPhone: open Darb in Safari, tap Share ⬆️, then choose Add to Home Screen.', install: '📲 Install app', installHelpAndroid: 'To install Darb on Android: open this site in Chrome, tap ⋮, then choose Install app or Add to Home screen.', installHelpDesktop: 'To install Darb on your computer: open this site in Chrome or Edge, then choose Install Darb from the browser menu or the install icon near the address bar.', installHelpMac: 'On Mac: open this site in Safari, then choose File → Add to Dock.', installHelpOther: 'For the best install experience, open Darb in Chrome or Microsoft Edge on desktop, or Chrome on Android, then choose Install app / Add to Home screen.', offlineMsg: 'You are offline. Showing the last saved data; routing still works.', e_offline: 'No internet connection.', users: 'Users', activity: 'Activity log', searchUsers: 'Search by name or email...', block: 'Block', unblock: 'Unblock', blocked: 'Blocked', e_account_blocked: 'This account is blocked. Contact the administrators.', e_last_admin: 'Not allowed: this is the last active admin.',
   a_report_status: 'changed a report', a_venue_create: 'created a building', a_venue_publish: 'published a building', a_venue_unpublish: 'hid a building', a_venue_rename: 'renamed a building', a_map_save: 'saved a map', a_admin_add: 'added a building admin', a_admin_remove: 'removed a building admin', a_user_block: 'blocked a user', a_user_unblock: 'unblocked a user', a_user_role: 'changed a role', speak: 'Read directions aloud', stopSpeak: 'Stop audio', noVoice: 'This device has no Arabic voice installed. You can add one in the language settings.', ok: 'OK' });
+
+Object.assign(T.ar, { exportData: 'تنزيل بياناتي', privacy: 'سياسة الخصوصية', terms: 'شروط الاستخدام', deleteAccount: 'حذف الحساب', deleteTitle: 'حذف حساب درب', deleteExplain: 'سيتم حذف حسابك وبياناتك المرتبطة به، بما فيها المفضلة والبلاغات والتصويتات. الإجراء نهائي ولا يمكن التراجع عنه.', currentPassword: 'كلمة المرور الحالية للتأكيد', confirmDelete: 'تأكيد حذف الحساب نهائيًا', cancel: 'إلغاء', deleteDone: 'تم حذف الحساب وبياناته.', e_last_admin: 'لا يمكن حذف آخر حساب مدير نشط. أضف مديرًا آخر أولًا.', e_terms_required: 'يجب الموافقة على شروط الاستخدام وسياسة الخصوصية لإنشاء حساب.', e_export_failed: 'تعذر تنزيل بياناتك. حاول مرة أخرى.', exportDone: 'بدأ تنزيل ملف بياناتك.', termsConsentStart: 'أوافق على', termsConsentJoin: 'وأقر بقراءة', e_backup_unavailable: 'النسخ الاحتياطي غير متاح حاليًا.' });
+Object.assign(T.en, { exportData: 'Download my data', privacy: 'Privacy policy', terms: 'Terms of use', deleteAccount: 'Delete account', deleteTitle: 'Delete your Darb account', deleteExplain: 'Your account and associated data, including favourites, reports and votes, will be deleted. This action is permanent.', currentPassword: 'Current password to confirm', confirmDelete: 'Permanently delete account', cancel: 'Cancel', deleteDone: 'Your account and data have been deleted.', e_last_admin: 'The last active administrator cannot delete this account. Add another administrator first.', e_terms_required: 'You must accept the Terms of Use and acknowledge the Privacy Policy to create an account.', e_export_failed: 'Could not export your data. Please try again.', exportDone: 'Your data export has started.', termsConsentStart: 'I agree to the', termsConsentJoin: 'and acknowledge the', e_backup_unavailable: 'Backups are not available right now.' });
+
 let D, tok = localStorage.getItem('tok') || '';
-const S = { venue: 0, venues: [], lang: localStorage.getItem('lang') || 'ar', user: null, O: [], fav: [], stats: null, tab: 'route', rtype: 'maint', from: 0, to: 0, route: null, view: 2, mode: 'login', gp: 0 };
+const S = { venue: 0, venues: [], demoMode: false, lang: localStorage.getItem('lang') || 'ar', user: null, O: [], fav: [], stats: null, tab: 'route', rtype: 'maint', from: 0, to: 0, route: null, view: 2, mode: 'login', gp: 0 };
 /* ---------- bottom sheet (phones) ---------- */
 const isMobile = () => matchMedia('(max-width:860px)').matches;
 const sheetPx = (st) => (st === 'peek' ? 150 : st === 'half' ? Math.round(innerHeight * 0.5) : Math.round(innerHeight * 0.86));
@@ -64,6 +71,7 @@ function planUrl(v, f, ver) {
 const isSuper = () => S.user?.role === 'admin';
 const canMgr = () => !!S.user && (isSuper() || S.user.manages.includes(S.venue));
 const vn = (v) => (S.lang === 'en' ? v.name_en : v.name_ar);
+const isBibalexPilot = () => S.venues.some((v) => v.id === S.venue && v.slug === 'bibalex-e-pilot');
 const t = (k) => (T[S.lang] || T.ar)[k] || k;
 const PN = (i) => D.P[i][S.lang === 'en' ? 0 : 1], lab = (i) => PN(i) + ' · ' + D.floors[D.P[i][2]];
 const ICON = { walk: '🚶', left: '↰', right: '↱', lift: '🛗', esc: '↗' };
@@ -106,6 +114,13 @@ function texts() {
 }
 function header() {
   const u = S.user;
+  const pilot = isBibalexPilot();
+  $('pilotNotice').hidden = !pilot;
+  $('pilotSource').hidden = !pilot;
+  $('acct').hidden = S.demoMode;
+  $('favbtn').hidden = S.demoMode;
+  $('acc').disabled = pilot;
+  if (pilot) $('acc').checked = false;
   $('acct').innerHTML = u ? `<span class="av">${esc(u.name.trim()[0] || '?').toUpperCase()}</span>${esc(u.name)}` : esc(t('signin'));
   $('who').innerHTML = u ? `<b>${esc(u.name)}</b><small>${esc(u.email)} · ${t(u.role)}</small>` : '';
   if (!u) $('menu').hidden = true;
@@ -115,7 +130,7 @@ function header() {
   $('vbar').hidden = !(u && !u.verified);
 }
 function tabs() {
-  const list = [['route', 'tRoute'], ['reports', 'tReports'], ...(canMgr() ? [['admin', 'tAdmin']] : [])];
+  const list = [['route', 'tRoute'], ...(!isBibalexPilot() && !S.demoMode ? [['reports', 'tReports']] : []), ...(!S.demoMode && canMgr() ? [['admin', 'tAdmin']] : [])];
   if (!list.some((x) => x[0] === S.tab)) S.tab = 'route';
   $('tabs').innerHTML = list.map(([k, l]) => `<button role="tab" class="${S.tab === k ? 'on' : ''}" data-k="${k}">${t(l)}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.k; tabs(); if (isMobile() && S.sheet === 'peek') setSheet('half'); if (S.tab === 'admin') adminData(); }));
@@ -178,10 +193,12 @@ function result() {
   const box = $('result'), r = S.route;
   if (!r) { box.hidden = true; return; }
   if (r === 'same' || r === 'none') { box.hidden = false; box.className = 'result err'; box.textContent = t(r === 'same' ? 'same' : 'nopath'); return; }
+  const schematic = isBibalexPilot();
   const steps = Routing.directions(D, r);
-  const rows = [[ICON.walk, `${t('start')} ${lab(S.from)}`], ...steps.map((x) => x.t === 'walk' ? [ICON.walk, t('walkm').replace('{m}', x.m)] : x.t === 'turn' ? [ICON[x.d], t(x.d)] : [ICON[x.t], t('take').replace('{x}', t(x.t)).replace('{a}', D.floors[x.from]).replace('{b}', D.floors[x.to])]), ['📍', `${t('arrive')} ${lab(S.to)}`]];
+  const rows = [[ICON.walk, `${t('start')} ${lab(S.from)}`], ...steps.map((x) => x.t === 'walk' ? [ICON.walk, schematic ? t('pilotWalk') : t('walkm').replace('{m}', x.m)] : x.t === 'turn' ? [ICON[x.d], t(x.d)] : [ICON[x.t], t('take').replace('{x}', t(x.t)).replace('{a}', D.floors[x.from]).replace('{b}', D.floors[x.to])]), ['📍', `${t('arrive')} ${lab(S.to)}`]];
   box.hidden = false; box.className = 'result';
-  box.innerHTML = `<div class="pills"><span class="pill">${r.metres} ${t('m')}</span><span class="pill">~${Math.max(1, Math.round(r.metres / 72))} ${t('min')}</span>${r.accessible ? `<span class="pill o">♿ ${t('accBadge')}</span>` : ''}</div><ol class="steps">${rows.map(([i, x]) => `<li><span class="ic">${i}</span><span>${esc(x)}</span></li>`).join('')}</ol><div class="row2"><button class="btn sm s" id="share">🔗 ${t('share')}</button>${window.speechSynthesis ? `<button class="btn sm s" id="speak">🔊 ${t('speak')}</button>` : ''}</div>`;
+  const pills = schematic ? `<span class="pill">${t('pilotRouteBadge')}</span>` : `<span class="pill">${r.metres} ${t('m')}</span><span class="pill">~${Math.max(1, Math.round(r.metres / 72))} ${t('min')}</span>${r.accessible ? `<span class="pill o">♿ ${t('accBadge')}</span>` : ''}`;
+  box.innerHTML = `<div class="pills">${pills}</div><ol class="steps">${rows.map(([i, x]) => `<li><span class="ic">${i}</span><span>${esc(x)}</span></li>`).join('')}</ol><div class="row2"><button class="btn sm s" id="share">🔗 ${t('share')}</button>${window.speechSynthesis ? `<button class="btn sm s" id="speak">🔊 ${t('speak')}</button>` : ''}</div>`;
   S.speech = rows.map(([, x]) => x);
   $('share').onclick = share; if ($('speak')) $('speak').onclick = speak;
 }
@@ -229,8 +246,9 @@ function map() {
   D.E.forEach((e) => { const a = D.N[e[0]]; if (e[3] === 0 && a[0] === S.view) bg += seg(a, D.N[e[1]]); });
   const R = S.route;
   if (R && R.edges) R.edges.forEach((ei, k) => { const a = D.N[R.nodes[k]], b = D.N[R.nodes[k + 1]]; if (D.E[ei][3] === 0 && a[0] === S.view) rt += seg(a, b); });
-  const planSrc = D.plans && D.plans.includes(S.view) ? planUrl(S.venue, S.view, D.version) : null;
-  let h = (planSrc ? `<image href="${planSrc}" x="0" y="0" width="${D.W}" height="${D.H}" preserveAspectRatio="none" opacity=".85"/>` : '') + `<path class="rm" d="${(D.spaces && D.spaces[S.view]) || ''}"/><path class="bg" d="${bg}"/>`;
+  const pilotPlan = isBibalexPilot() && S.view === 0 ? '/data/bibalex-e-level.svg' : null;
+  const planSrc = pilotPlan || (D.plans && D.plans.includes(S.view) ? planUrl(S.venue, S.view, D.version) : null);
+  let h = (planSrc ? `<image href="${planSrc}" x="0" y="0" width="${D.W}" height="${D.H}" preserveAspectRatio="none" opacity="${pilotPlan ? '1' : '.85'}"/>` : '') + (pilotPlan ? '' : `<path class="rm" d="${(D.spaces && D.spaces[S.view]) || ''}"/>`) + `<path class="bg" d="${bg}"/>`;
   if (rt) h += `<path class="rtc" d="${rt}"/><path class="rt" d="${rt}"/>`;
   S.O.filter((o) => o.status === 'active' && D.P[o.place][2] === S.view).forEach((o) => { const n = D.N[D.P[o.place][3]]; h += `<circle class="ob" cx="${n[1]}" cy="${D.H - n[2]}" r="${Routing.RAD[o.type] || 15}"/>`; });
   h += '<g id="mk"></g>';
@@ -243,7 +261,7 @@ function markers() {
   D.P.forEach((p, i) => {
     if (p[2] !== S.view) return;
     const n = D.N[p[3]], c = i === S.from ? 'a' : i === S.to ? 'b' : S.fav.includes(i) ? 'fv' : '', sel = c === 'a' || c === 'b', r = (sel ? 10 : 6) * k;
-    h += `<g class="pm ${p[4]} ${c}" data-p="${i}" transform="translate(${n[1]},${D.H - n[2]})"><circle class="hit" r="${16 * k}"/><circle r="${r}"/>${sel ? `<text class="ltr" y="${3.6 * k}" style="font-size:${11 * k}px">${c.toUpperCase()}</text>` : ''}<text class="lb" y="${-(r + 3 * k)}" style="font-size:${11 * k}px;stroke-width:${3 * k}px">${esc(p[S.lang === 'en' ? 0 : 1])}</text></g>`;
+    h += `<g class="pm ${p[4]} ${c}" data-p="${i}" tabindex="0" role="button" aria-label="${esc(PN(i))}${i === S.from ? ' — ' + esc(t('start')) : i === S.to ? ' — ' + esc(t('arrive')) : ''}" transform="translate(${n[1]},${D.H - n[2]})"><circle class="hit" r="${16 * k}"/><circle r="${r}"/>${sel ? `<text class="ltr" y="${3.6 * k}" style="font-size:${11 * k}px">${c.toUpperCase()}</text>` : ''}<text class="lb" y="${-(r + 3 * k)}" style="font-size:${11 * k}px;stroke-width:${3 * k}px">${esc(p[S.lang === 'en' ? 0 : 1])}</text></g>`;
   });
   g.innerHTML = h;
 }
@@ -266,6 +284,16 @@ function floors() {
   const up = (e) => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); if (!ptrs.size && moved <= 6 && target) setSel(S.gp++ % 2 ? 'to' : 'from', +target.dataset.p); };
   addEventListener('pointerup', up); addEventListener('pointercancel', (e) => ptrs.delete(e.pointerId));
   svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+  svg.addEventListener('keydown', (e) => {
+    const marker = e.target.closest('[data-p]');
+    if (marker && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSel(S.gp++ % 2 ? 'to' : 'from', Number(marker.dataset.p)); return; }
+    if (e.target !== svg) return;
+    const step = Math.max(12, vb.w * 0.08);
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) { e.preventDefault(); vb.x += e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0; vb.y += e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0; setVB(); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomAt(1.2, svg.getBoundingClientRect().left + svg.clientWidth/2, svg.getBoundingClientRect().top + svg.clientHeight/2); }
+    else if (e.key === '-') { e.preventDefault(); zoomAt(1/1.2, svg.getBoundingClientRect().left + svg.clientWidth/2, svg.getBoundingClientRect().top + svg.clientHeight/2); }
+    else if (e.key === 'Home') { e.preventDefault(); fitRoute(); }
+  });
 })();
 
 /* ---------- reports tab ---------- */
@@ -296,7 +324,7 @@ function authMode(m) {
   S.mode = m; const lr = m === 'login' || m === 'register';
   $('m-login').classList.toggle('on', m === 'login'); $('m-register').classList.toggle('on', m === 'register');
   document.querySelector('.seg').hidden = !lr;
-  $('regf').hidden = m !== 'register'; $('em').hidden = m === 'reset'; $('pw').hidden = m === 'forgot'; $('forgot').hidden = m !== 'login';
+  $('regf').hidden = m !== 'register'; $('legalConsent').checked = false; $('em').hidden = m === 'reset'; $('pw').hidden = m === 'forgot'; $('forgot').hidden = m !== 'login';
   $('pw').placeholder = t(m === 'reset' ? 'newPw' : 'password'); $('pw').autocomplete = m === 'login' ? 'current-password' : 'new-password';
   $('guest').textContent = t(lr ? 'guest' : 'back');
   $('authgo').textContent = t({ login: 'login', register: 'register', forgot: 'sendLink', reset: 'resetBtn' }[m]); $('am').textContent = '';
@@ -308,7 +336,7 @@ async function enter() {
     if (m === 'forgot') { await api('forgot', 'POST', { email: $('em').value }); return say('forgotSent', true); }
     if (m === 'reset') { await api('reset', 'POST', { token: S.resetToken, password: $('pw').value }); $('pw').value = ''; S.resetToken = ''; authMode('login'); return say('resetOk', true); }
     const body = { email: $('em').value, password: $('pw').value };
-    if (m === 'register') { body.name = $('nm').value; body.role = $('rl').value; }
+    if (m === 'register') { if (!$('legalConsent').checked) return say('e_terms_required', false); body.name = $('nm').value; body.role = $('rl').value; body.termsAccepted = true; }
     const r = await api(m, 'POST', body);
     tok = r.token; localStorage.setItem('tok', tok); localStorage.setItem('user', JSON.stringify(r.user)); S.user = r.user; $('pw').value = ''; $('authdlg').close();
     await clearApiCache(); await warmCache(); await load(); render(); toast(r.verifyRequired ? t('verifySent') : `${t('welcome')} ${r.user.name}`);
@@ -358,6 +386,25 @@ async function loadVenue(id) {
 function render() { texts(); header(); tabs(); fill(); favUI(); nearUI(); types(); result(); floors(); map(); list(); statsUI(); venuesUI(); }
 $('lang').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); S.lang = S.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('lang', S.lang); render(); authMode(S.mode); };
 $('acct').onclick = () => (S.user ? ($('menu').hidden = !$('menu').hidden) : openAuth('login'));
+$('exportData').onclick = async () => {
+  try {
+    const r = await fetch('/api/account/export', { headers: { Authorization: 'Bearer ' + tok } });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'e_export_failed'); }
+    const blob = await r.blob(), url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'darb-my-data.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast(t('exportDone')); $('menu').hidden = true;
+  } catch (e) { toast(t(e.message) || t('e_export_failed')); }
+};
+$('deleteAccount').onclick = () => { $('menu').hidden = true; $('deletePassword').value = ''; $('deleteMessage').textContent = ''; $('accountdlg').showModal(); };
+$('cancelDelete').onclick = () => $('accountdlg').close();
+$('confirmDelete').onclick = async () => {
+  $('confirmDelete').disabled = true;
+  try {
+    await api('account/delete', 'POST', { password: $('deletePassword').value });
+    $('accountdlg').close(); tok = ''; localStorage.removeItem('tok'); localStorage.removeItem('user'); S.user = null;
+    await clearApiCache(); await load(); if (!S.venues.some((v) => v.id === S.venue) && S.venues[0]) { await loadVenue(S.venues[0].id); } else { render(); } toast(t('deleteDone'));
+  } catch (e) { $('deleteMessage').textContent = t('e_' + e.message) || e.message; }
+  finally { $('confirmDelete').disabled = false; }
+};
 $('logout').onclick = async () => { tok = ''; localStorage.removeItem('tok'); localStorage.removeItem('user'); S.user = null; $('menu').hidden = true; await clearApiCache(); await warmCache(); await load(); if (!S.venues.some((v) => v.id === S.venue) && S.venues[0]) return loadVenue(S.venues[0].id); render(); };
 $('venue').onchange = async () => { try { await loadVenue(+$('venue').value); } catch (e) { oops(e); } };
 $('forgot').onclick = () => authMode('forgot');
@@ -396,13 +443,15 @@ $('qrbtn').onclick = () => {
 };
 $('qrclose').onclick = () => $('qrdlg').close(); $('qrprint').onclick = () => window.print();
 (async () => {
-  if (tok) {
+  try { S.demoMode = !!(await api('health')).demoMode; } catch { S.demoMode = false; }
+  if (tok && !S.demoMode) {
     try { S.user = (await api('me')).user; localStorage.setItem('user', JSON.stringify(S.user)); }
     catch (e) {
       if (e.message === 'offline') { try { S.user = JSON.parse(localStorage.getItem('user')); } catch { S.user = null; } }   // offline: keep the saved sign-in
       else { tok = ''; localStorage.removeItem('tok'); localStorage.removeItem('user'); }
     }
   }
+  if (S.demoMode) { tok = ''; S.user = null; localStorage.removeItem('tok'); localStorage.removeItem('user'); }
   D = { floors: [], N: [], E: [], P: [], W: 100, H: 100 };
   try { S.venues = (await api('venues')).venues; } catch { S.venues = []; }
   const qs = new URLSearchParams(location.search);
@@ -432,13 +481,30 @@ const net = () => { $('offline').hidden = navigator.onLine; };
 addEventListener('online', async () => { net(); await load(); recalc(); render(); });   // back online: refresh everything
 addEventListener('offline', net); net();
 let installEvt = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (!standalone) $('install').hidden = false; });
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-if (ios && !standalone) $('install').hidden = false;   // iOS has no install prompt: explain the manual steps
+const ua = navigator.userAgent || '';
+const ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const android = /android/i.test(ua);
+const macSafari = /Macintosh/i.test(ua) && /Safari/i.test(ua) && !/(Chrome|Chromium|Edg)/i.test(ua);
+// Keep the install action visible on the public website, even before the browser offers its native prompt.
+$('install').hidden = standalone;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
 $('install').onclick = async () => {
-  if (!installEvt) return toast(t('iosInstall'), 8000);
-  installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('install').hidden = true;
+  if (standalone) return;
+  if (installEvt) {
+    const promptEvent = installEvt;
+    installEvt = null;
+    try {
+      const promptResult = await promptEvent.prompt();
+      const choice = promptResult || await promptEvent.userChoice;
+      if (choice && choice.outcome === 'accepted') toast(t('install'), 2500);
+    } catch {
+      toast(ios ? t('iosInstall') : android ? t('installHelpAndroid') : macSafari ? t('installHelpMac') : t('installHelpDesktop'), 10000);
+    }
+    return;
+  }
+  const help = ios ? t('iosInstall') : android ? t('installHelpAndroid') : macSafari ? t('installHelpMac') : /Chrome|Chromium|Edg/i.test(ua) ? t('installHelpDesktop') : t('installHelpOther');
+  toast(help, 11000);
 };
-addEventListener('appinstalled', () => { $('install').hidden = true; });
+addEventListener('appinstalled', () => { $('install').hidden = true; toast(t('install'), 2500); });
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

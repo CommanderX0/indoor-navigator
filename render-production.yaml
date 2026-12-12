@@ -1,0 +1,20 @@
+# Darb deployment. Render persistent disks require a paid service plan.
+services:
+  - type: web
+    name: darb-production
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: darb-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - { key: APP_SECRET, generateValue: true }
+      - { key: BACKUP_JOB_TOKEN, generateValue: true }
+      - { key: ADMIN_EMAIL, sync: false }
+      - { key: ADMIN_PASSWORD, sync: false }
+      - { key: BASE_URL, sync: false }
+      - { key: RESEND_API_KEY, sync: false }
+      - { key: MAIL_FROM, sync: false }
+      - { key: ERROR_WEBHOOK_URL, sync: false }

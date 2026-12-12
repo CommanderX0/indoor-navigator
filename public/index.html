@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e7c7b">
-<title>Indoor Navigator</title>
+<title>Darb | درب</title>
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
@@ -10,14 +10,23 @@
 <header class="bar">
   <div class="brand"><span class="logo">🧭</span><b data-i="title"></b></div><div class="sp"></div>
   <select class="ghost venue" id="venue" aria-label="venue" hidden></select>
-  <button class="ghost" id="install" hidden data-i="install"></button>
+  <button class="ghost install-btn" id="install" type="button" data-i="install">📲 ثبّت التطبيق</button>
   <button class="ghost" id="lang">EN</button>
   <button class="ghost acct" id="acct"></button>
-  <div id="menu" class="menu" hidden><div class="who" id="who"></div><button class="btn s" id="logout" data-i="logout"></button></div>
+  <div id="menu" class="menu" hidden>
+    <div class="who" id="who"></div>
+    <button class="btn s" id="exportData" data-i="exportData"></button>
+    <a class="menu-link" href="/privacy.html" data-i="privacy"></a>
+    <a class="menu-link" href="/terms.html" data-i="terms"></a>
+    <button class="btn d" id="deleteAccount" data-i="deleteAccount"></button>
+    <button class="btn s" id="logout" data-i="logout"></button>
+  </div>
 </header>
 <div class="app">
   <aside class="panel">
     <div id="offline" class="banner" hidden data-i="offlineMsg"></div>
+    <p id="pilotNotice" class="banner" hidden role="note" data-i="pilotNotice"></p>
+    <p id="pilotSource" class="pilot-source" hidden><a href="https://www.bibalex.org/Libraries/Presentation/Publications/E%20-%20Plan%20(update%202021).pdf" target="_blank" rel="noopener">المخطط الرسمي للمستوى E / Official E-level source plan</a></p>
     <div id="vbar" class="banner" hidden><span data-i="verifyMsg"></span><button class="btn sm" id="resend" data-i="resend"></button></div>
     <div class="sheethead"><div class="grab" id="grab" role="separator" aria-orientation="horizontal" aria-label="resize panel"><span></span></div><nav class="tabs" id="tabs" role="tablist"></nav></div>
     <section id="t-route">
@@ -42,9 +51,11 @@
     </section>
     <section id="t-admin" hidden><button class="btn" id="editmap" data-i="editMap"></button><button class="btn s" id="qrbtn" data-i="qrBtn"></button><h2 data-i="stats"></h2><div id="statsbody"></div><div id="venuebody"></div>
     <div id="adminextra" hidden><div id="usersbox"><h2 data-i="users"></h2><input id="uq" class="field" data-ph="searchUsers" style="margin-bottom:8px"><div id="userlist"></div></div><h2 data-i="activity"></h2><div id="auditlist"></div></div></section>
+    <nav class="policy-links" aria-label="Legal links"><a href="/privacy.html" data-i="privacy">سياسة الخصوصية</a><a href="/terms.html" data-i="terms">شروط الاستخدام</a><a href="/delete-account.html" data-i="deleteAccount">حذف الحساب</a></nav>
   </aside>
   <section class="mapwrap">
-    <svg id="map" role="img"></svg>
+    <svg id="map" role="group" tabindex="0" aria-label="خريطة المبنى التفاعلية / Interactive building map" aria-describedby="map-instructions"></svg>
+    <p id="map-instructions" class="sr-only">استخدم Tab للوصول إلى الأماكن، وEnter أو Space لاختيار نقطة البداية أو النهاية. استخدم الأسهم لتحريك الخريطة، و+ و- للتكبير والتصغير، وHome لإعادة ضبط العرض. / Tab to focus places, Enter or Space to select them, arrow keys to pan, + and - to zoom, and Home to reset.</p>
     <div class="fl" id="fl"></div>
     <div class="zoom"><button id="zi" aria-label="zoom in">+</button><button id="zo" aria-label="zoom out">−</button><button id="zr" aria-label="reset">⌖</button></div>
     <div class="hint" data-i="hint"></div>
@@ -53,13 +64,22 @@
 <dialog id="authdlg"><div class="dlg">
   <div class="seg"><button id="m-login" data-i="login"></button><button id="m-register" data-i="register"></button></div>
   <div id="regf"><input id="nm" class="field" data-ph="yourname" autocomplete="name">
-    <select id="rl" class="field"><option value="student" data-i="student"></option><option value="community" data-i="community"></option></select></div>
+    <select id="rl" class="field"><option value="student" data-i="student"></option><option value="community" data-i="community"></option></select>
+    <label class="legal-check"><input type="checkbox" id="legalConsent"> <span data-i="termsConsentStart">أوافق على</span> <a href="/terms.html" target="_blank" rel="noopener" data-i="terms">شروط الاستخدام</a> <span data-i="termsConsentJoin">وأقر بقراءة</span> <a href="/privacy.html" target="_blank" rel="noopener" data-i="privacy">سياسة الخصوصية</a>.</label></div>
   <input id="em" class="field" type="email" data-ph="email" autocomplete="email">
   <input id="pw" class="field" type="password" data-ph="password" autocomplete="current-password">
   <button class="link" id="forgot" data-i="forgot"></button>
   <p id="am" class="note" role="alert"></p>
   <button class="btn" id="authgo"></button>
   <button class="btn s" id="guest"></button>
+</div></dialog>
+<dialog id="accountdlg"><div class="dlg">
+  <h2 data-i="deleteTitle"></h2><p class="note" data-i="deleteExplain"></p>
+  <label for="deletePassword" data-i="currentPassword"></label>
+  <input id="deletePassword" class="field" type="password" autocomplete="current-password">
+  <p id="deleteMessage" class="note" role="alert"></p>
+  <button class="btn d" id="confirmDelete" data-i="confirmDelete"></button>
+  <button class="btn s" id="cancelDelete" data-i="cancel"></button>
 </div></dialog>
 <div id="ed" class="ed" hidden>
   <div class="edbar"><b id="edtitle"></b><span class="sp"></span><button class="btn sm s" id="edundo"></button><button class="btn sm s" id="edcheck"></button><button class="btn sm" id="edsave"></button><button class="btn sm s" id="edclose"></button></div>

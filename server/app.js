@@ -35,6 +35,7 @@ function createApp(db, opts = {}) {
   const real = opts.mailer ?? mailers.fromEnv();
   const mail = real || (process.env.NODE_ENV !== 'production' ? mailers.consoleMailer : null);
   const requireVerified = opts.requireVerified ?? !!real;
+  const createBackup = opts.backup || null;
   const baseUrl = (opts.baseUrl || process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
   const R = { loginEmail: 5, loginIp: 30, registerIp: 10, mailIp: 10, mailEmail: 3, ...opts.rate };
   const limiter = createLimiter();
@@ -97,21 +98,33 @@ function createApp(db, opts = {}) {
     const needUser = () => { if (!me) fail(401, 'unauthorized'); };
     const needVerified = () => { needUser(); if (requireVerified && !me.verified && me.role !== 'admin') fail(403, 'email_not_verified'); };
 
-    if (method === 'GET' && p === '/api/health') { db.prepare('SELECT 1').get(); return send(200, { ok: true }); }
+    if (method === 'GET' && p === '/api/health') { db.prepare('SELECT 1').get(); return send(200, { ok: true, demoMode: process.env.DEMO_MODE === '1' }); }
+    if (method === 'GET' && p === '/api/ops/backup') {
+      const expected = process.env.BACKUP_JOB_TOKEN || '', supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const a = Buffer.from(expected), b = Buffer.from(supplied);
+      if (!expected || a.length !== b.length || !crypto.timingSafeEqual(a, b)) fail(401, 'unauthorized');
+      if (!createBackup) fail(503, 'backup_unavailable');
+      const file = createBackup();
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename=\"${path.basename(file)}\"`, 'Cache-Control': 'no-store' });
+      return fs.createReadStream(file).pipe(res);
+    }
 
     if (method === 'POST' && p === '/api/register') {
+      if (process.env.DEMO_MODE === '1') fail(403, 'demo_mode');
       if (!limiter.hit('reg:' + ip, R.registerIp, HOUR)) fail(429, 'too_many_requests');
       const name = str(body.name, 2, 60), email = str(body.email, 5, 120).toLowerCase(), pw = str(body.password, 8, 100);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !['student', 'community'].includes(body.role)) fail(400, 'invalid_input');
       if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) fail(409, 'email_taken');
       const { salt, hash } = auth.hashPassword(pw);
+      if (body.termsAccepted !== true) fail(400, 'terms_required');
       const verified = requireVerified ? 0 : 1;
-      const id = Number(db.prepare('INSERT INTO users(name,email,salt,hash,role,verified) VALUES(?,?,?,?,?,?)').run(name, email, salt, hash, body.role, verified).lastInsertRowid);
+      const id = Number(db.prepare('INSERT INTO users(name,email,salt,hash,role,verified,terms_accepted_at) VALUES(?,?,?,?,?,?,?)').run(name, email, salt, hash, body.role, verified, Date.now()).lastInsertRowid);
       const user = publicUser({ id, name, email, role: body.role, verified });
       if (requireVerified) await sendLink(user, 'verify');
       return send(201, { token: auth.sign({ id, tv: 0 }), user, verifyRequired: requireVerified });
     }
     if (method === 'POST' && p === '/api/login') {
+      if (process.env.DEMO_MODE === '1') fail(403, 'demo_mode');
       const email = String(body.email || '').toLowerCase().trim(), ek = 'login:' + email, ik = 'loginip:' + ip;
       if (limiter.count(ek, WINDOW) >= R.loginEmail || limiter.count(ik, WINDOW) >= R.loginIp) fail(429, 'too_many_requests');
       const row = db.prepare('SELECT * FROM users WHERE email=?').get(email);
@@ -126,6 +139,38 @@ function createApp(db, opts = {}) {
     if (method === 'GET' && p === '/api/me') {
       needUser();
       return send(200, { user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(me.id)) });
+    }
+
+    // ----- account data portability and deletion (password re-confirmation required)
+    if (method === 'GET' && p === '/api/account/export') {
+      needUser();
+      const user = db.prepare('SELECT id,name,email,role,verified,terms_accepted_at FROM users WHERE id=?').get(me.id);
+      const reports = db.prepare('SELECT id,venue_id,place,type,status,created_at,expires_at FROM reports WHERE user_id=? ORDER BY id').all(me.id);
+      const votes = db.prepare('SELECT report_id FROM votes WHERE user_id=? ORDER BY report_id').all(me.id).map((r) => r.report_id);
+      const favorites = db.prepare('SELECT venue_id,place FROM favorites WHERE user_id=? ORDER BY venue_id,place').all(me.id);
+      const manages = db.prepare('SELECT venue_id FROM venue_admins WHERE user_id=? ORDER BY venue_id').all(me.id).map((r) => r.venue_id);
+      const email = db.prepare('SELECT lower(email) AS email FROM users WHERE id=?').get(me.id).email;
+      const audit = db.prepare("SELECT at,action,venue_id,target,detail FROM audit WHERE actor_id=? OR lower(COALESCE(target,''))=? OR instr(lower(COALESCE(detail,'')),?)>0 ORDER BY at").all(me.id, email, email);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="darb-my-data.json"', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ exportedAt: new Date().toISOString(), account: user, reports, votes, favorites, managedVenues: manages, administrativeActivity: audit }, null, 2));
+    }
+    if (method === 'POST' && p === '/api/account/delete') {
+      needUser();
+      const row = db.prepare('SELECT id,email,salt,hash,role FROM users WHERE id=?').get(me.id);
+      if (!row || !auth.checkPassword(String(body.password || ''), row.salt, row.hash)) fail(401, 'invalid_credentials');
+      if (row.role === 'admin' && db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin' AND blocked=0 AND id<>?").get(me.id).n === 0) fail(400, 'last_admin');
+      db.exec('BEGIN');
+      try {
+        db.prepare('DELETE FROM votes WHERE user_id=? OR report_id IN (SELECT id FROM reports WHERE user_id=?)').run(me.id, me.id);
+        db.prepare('DELETE FROM reports WHERE user_id=?').run(me.id);
+        db.prepare('DELETE FROM favorites WHERE user_id=?').run(me.id);
+        db.prepare('DELETE FROM venue_admins WHERE user_id=?').run(me.id);
+        db.prepare('DELETE FROM email_tokens WHERE user_id=?').run(me.id);
+        db.prepare("DELETE FROM audit WHERE actor_id=? OR lower(COALESCE(target,''))=? OR instr(lower(COALESCE(detail,'')),?)>0").run(me.id, row.email.toLowerCase(), row.email.toLowerCase());
+        db.prepare('DELETE FROM users WHERE id=?').run(me.id);
+        db.exec('COMMIT');
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+      return send(200, { ok: true });
     }
 
     // ----- email verification, password reset, password change
@@ -390,7 +435,13 @@ function createApp(db, opts = {}) {
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', ...(rel === path.sep + 'sw.js' ? { 'Cache-Control': 'no-cache' } : {}) });
       fs.createReadStream(file).pipe(res);
     } catch (e) {
-      res.writeHead(e.status || 500, { 'Content-Type': 'application/json' });
+      const status = e.status || 500;
+      if (status >= 500) {
+        const record = { level: 'error', app: 'darb', status, code: e.code || 'server_error', path: (() => { try { return new URL(req.url, 'http://localhost').pathname; } catch { return '/'; } })(), at: new Date().toISOString() };
+        console.error(JSON.stringify(record));
+        if (process.env.ERROR_WEBHOOK_URL) fetch(process.env.ERROR_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: `[Darb] ${record.status} ${record.code} at ${record.path} (${record.at})` }), signal: AbortSignal.timeout(4000) }).catch(() => {});
+      }
+      res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: e.code || 'server_error' }));
     }
   });

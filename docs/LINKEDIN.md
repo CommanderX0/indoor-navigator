@@ -1,61 +1,48 @@
-# LinkedIn kit
+# Darb | درب — LinkedIn launch kit
 
-## Post (Arabic)
-بنيت تطبيق ويب للتنقل داخل المباني الكبيرة 🧭
+## Suggested Arabic post (prototype / pilot stage)
 
-المشكلة: الـ GPS مبيشتغلش جوه المباني، وكلنا ضعنا مرة في جامعة أو مستشفى. والأصعب لمن حد محتاج مسار من غير سلالم.
+اشتغلت على مشروع **درب (Darb)** 🧭 — منصة للملاحة داخل المباني متعددة الطوابق، بفكرة إن الوصول للمكان داخل جامعة أو مستشفى أو منشأة كبيرة يكون أوضح وأسهل، خصوصًا لما نحتاج مسارًا يراعي إمكانية الوصول.
 
-اللي بيعمله:
-• أقصر مسار بين أي مكانين وعلى أكتر من دور، مع اتجاهات ("امشِ 45 متر، لف يسار، استخدم المصعد")
-• وضع ذوي الهمم: بيستخدم المصاعد بس، ولو مصعد اتعطل بيلف على مصعد تاني
-• المستخدمين بيبلّغوا عن العوائق (صيانة، مصعد معطل)، والبلاغ بيتفعّل لما 3 يأكدوه، وبينتهي لوحده، والمسار بيتغير تلقائياً
-• محرر خرائط جوه التطبيق: ترفع صورة المخطط وترسم الممرات والمصاعد، فأي مبنى جديد يتضاف من غير كود
-• "الأقرب": أقرب دورة مياه أو مدخل بضغطة، وأكواد QR تتعلّق في الأماكن فيبدأ المسار من اللي مسحها
-• بيشتغل بدون إنترنت (PWA) وبيقرا الاتجاهات بصوت عالي
-• عربي وإنجليزي، أكتر من مبنى، وصلاحيات (مستخدم / مدير مبنى / أدمن)
+أهم ما يقدمه المشروع:
+- حساب المسارات بين الأماكن وعلى أكثر من طابق باستخدام Dijkstra.
+- وضع مسارات ميسّرة يعتمد على بيانات المصاعد ويتجنب السلالم المتحركة.
+- بلاغات مجتمعية عن الأعطال والممرات المغلقة والازدحام.
+- إعادة حساب المسار عند وجود عائق مؤثر.
+- محرر خرائط لإضافة المباني والأدوار ونقاط الاهتمام.
+- نقاط بداية عبر QR، وإرشادات نصية وصوتية.
+- واجهة عربية/إنجليزية، ونسخة PWA قابلة للتثبيت وتدعم استخدام الخرائط التي سبق تحميلها دون اتصال.
+- تصدير بيانات الحساب وحذفه من داخل التطبيق أو عبر صفحة ويب مستقلة.
 
-التقنية: Node.js وSQLite من غير أي مكتبات خارجية، وJavaScript خالص في الواجهة، و54 اختبار آلي.
+**التقنيات:** Node.js، SQLite، JavaScript، SVG، Service Workers، Docker وGitHub Actions.
 
-اتبنى بمساعدة Claude (AI)، وأنا اللي حددت الفكرة والمتطلبات وراجعت وجرّبت.
-أكتر حاجة اتعلمتها: الخوارزمية كانت الجزء الأسهل. الصعب هو تفاصيل المنتج: الأمان، البلاغات المزيفة، وإزاي حد مش مبرمج يضيف مبنى.
+المشروع حاليًا في مرحلة النموذج الوظيفي والاستعداد لتجربة ميدانية؛ الخريطة المرفقة تجريبية وليست مبنى حقيقيًا تم مسحه ميدانيًا بعد. الخطوة التالية هي تجهيز الاستضافة الدائمة، اختيار مبنى تجريبي بالتنسيق مع إدارته، ثم اختبار دقة المسارات وتجربة الاستخدام مع مستخدمين حقيقيين.
 
-التجربة: [رابط] | الكود: [رابط GitHub]
-هحب أسمع رأيكم وملاحظاتكم 🙏
+حابب أسمع ملاحظاتكم، خصوصًا عن تجربة استخدام الملاحة الداخلية وإمكانية الوصول.
 
-#SoftwareEngineering #NodeJS #Accessibility #WebDevelopment #IndoorNavigation
+Demo: [أضف الرابط بعد النشر والاختبار] | GitHub: [أضف رابط المستودع]
 
-## Post (English)
-I built a web app for indoor navigation 🧭
+#SoftwareEngineering #NodeJS #Accessibility #PWA #IndoorNavigation #WebDevelopment
 
-GPS doesn't work inside buildings, and we've all been lost in a campus or hospital. It's worse when you need a step-free route.
+## Suggested English post
 
-What it does:
-• Shortest multi-floor routes with turn-by-turn directions
-• Accessible mode: lifts only, and a detour via another lift when one breaks
-• Crowd-sourced obstacle reports: confirmed by 3 users, auto-expiring, and routes change automatically
-• A built-in map editor: upload a floor plan, draw walkways and lifts, publish a new building without code
-• "Nearest restroom/entrance" in one tap, and printable QR codes that start the route from where you scan
-• Works offline (installable PWA) and reads directions aloud
-• Arabic/English, multi-building, role-based access
+I’ve been building **Darb (درب)** 🧭, an indoor navigation platform for multi-floor buildings. The goal is to make it easier to find rooms and facilities in places such as universities and hospitals, with route options that account for mapped accessibility constraints.
 
-Stack: Node.js + SQLite with zero dependencies, vanilla JS client, 54 automated tests.
+The prototype includes multi-floor route planning with Dijkstra, lift-aware accessible routing, community obstacle reports, route recalculation, a map editor, QR starting points, voice guidance, Arabic/English UI and an installable offline-capable PWA. It also includes account data export and deletion flows.
 
-Built with Claude (AI) assistance; I defined the idea and requirements, reviewed and tested it.
-Biggest lesson: routing was the easy part. The hard part was the product details: security, fake reports, and letting non-programmers add a building.
+**Stack:** Node.js, SQLite, Vanilla JavaScript, SVG, Service Workers, Docker and GitHub Actions.
 
-Demo: [link] | Code: [GitHub link]
-Feedback welcome 🙏
+Darb is currently a functional prototype being prepared for a controlled field pilot. The bundled map is demonstration data, not a surveyed real-world venue. The next milestone is a verified building map and usability testing with real visitors, including people with accessibility needs.
 
-## Videos
-- `docs/demo-mobile.mp4` (27 s, 9:16, phone layout) – best for the LinkedIn mobile feed.
-- `docs/demo.mp4` (33 s, desktop).
+I’d appreciate feedback on indoor navigation, accessibility and the product direction.
 
-## Desktop video script (docs/demo.mp4, 33 s, no audio)
-1. Route between floors with directions (0–8 s)  2. English switch (8–12 s)  3. Sign in as admin, report "lift out of order" at the cafeteria (12–22 s)
-4. Accessible route detours via the other lift (22–28 s)  5. Map editor (28–33 s).
-Upload the MP4 directly to the post (LinkedIn prefers MP4, under 5 minutes). Put links in the first comment if reach matters to you.
+Demo: [add verified URL] | GitHub: [add repository URL]
 
-## Before you post
-- Replace the [links]. Make sure the repo has no database files or passwords (`.gitignore` already excludes them).
-- Be ready for technical questions: read `server/app.js`, `public/js/routing.js` and `server/mapcheck.js` until you can explain them.
-- Don't claim "production-ready" or user numbers you don't have.
+#SoftwareEngineering #NodeJS #Accessibility #PWA #IndoorNavigation #WebDevelopment
+
+## Media and claims
+
+- Prefer the mobile demo video for the LinkedIn feed.
+- Replace any screenshot/clip if it could be mistaken for a real, surveyed building.
+- Do not claim a production deployment, real user testing, verified accessibility or operational reliability until those activities have actually happened.
+- Add the live demo and repository URLs only after testing the deployed version.
