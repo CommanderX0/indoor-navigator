@@ -76,10 +76,3 @@ See [RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) and [ACCESSIBILITY.md](doc
 ## License
 
 MIT. See [LICENSE](LICENSE).
-
-
-## Public demo hosting (no payment card)
-
-For a free, public HTTPS preview using blitz.cloud, follow [docs/BLITZ_FREE_DEPLOY.md](docs/BLITZ_FREE_DEPLOY.md). The free instance sleeps when idle and is for read-only pilot demonstrations, not production uptime.
-
-Darb is installable as a PWA on Android and desktop browsers. The website header includes an **Install app / ثبّت التطبيق** action; when the browser does not expose a native install prompt, it shows the correct manual installation steps. See [docs/INSTALL.md](docs/INSTALL.md).
