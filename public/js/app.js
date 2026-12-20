@@ -1,490 +1,608 @@
-const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
-const os = require('node:os');
-const auth = require('./auth');
-const { createLimiter } = require('./limiter');
-const mailers = require('./mailer');
-const mapcheck = require('./mapcheck');
-
-const TYPES = ['maint', 'elev', 'closed', 'crowd'];
-const STATUSES = ['pending', 'active', 'resolved', 'rejected'];
-const TTL = (Number(process.env.REPORT_TTL_HOURS) || 24) * 3600e3;   // active reports expire automatically
-const VOTES_TO_ACTIVATE = 3;                                           // community confirmations needed
-const HOUR = 3600e3, WINDOW = 15 * 60e3;
-const PUB = path.join(__dirname, '..', 'public');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
-const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
-const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const notifyAt = new Map();
-/** Log an error and, if ERROR_WEBHOOK_URL is set (Slack/Discord-compatible), tell the maintainers (at most once a minute per kind). */
-function notify(kind, text) {
-  console.error(text);
-  const hook = process.env.ERROR_WEBHOOK_URL, now = Date.now();
-  if (!hook || now - (notifyAt.get(kind) || 0) < 60e3) return;
-  notifyAt.set(kind, now);
-  fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: `[Indoor Navigator] ${text}`.slice(0, 1500), content: `[Indoor Navigator] ${text}`.slice(0, 1500) }), signal: AbortSignal.timeout(3000) }).catch(() => {});
+/* Indoor Navigator – browser client */
+let errSent = 0;
+function reportError(message, source, stack) {   // a few anonymous error reports help the maintainers fix bugs
+  if (errSent >= 3 || !navigator.onLine || /offline|Failed to fetch|Load failed|NetworkError/i.test(String(message))) return;
+  errSent++;
+  fetch('/api/client-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: String(message), source: String(source || ''), stack: String(stack || '') }), keepalive: true }).catch(() => {});
 }
-const EVENT_KINDS = ['route', 'acc', 'place_view', 'nearest', 'qr_scan', 'share'];
-const fail = (status, code) => { throw Object.assign(new Error(code), { status, code }); };
-
-function readBody(req, limit = 1e5) {
-  return new Promise((resolve, reject) => {
-    let s = '';
-    req.on('data', (c) => { s += c; if (s.length > limit) { reject(Object.assign(new Error('too_large'), { status: 413, code: 'invalid_input' })); req.destroy(); } });
-    req.on('end', () => { try { resolve(s ? JSON.parse(s) : {}); } catch { reject(Object.assign(new Error('bad_json'), { status: 400, code: 'invalid_input' })); } });
-  });
+addEventListener('error', (e) => reportError(e.message, `${e.filename}:${e.lineno}`, e.error && e.error.stack));
+addEventListener('unhandledrejection', (e) => reportError((e.reason && e.reason.message) || e.reason, 'promise', e.reason && e.reason.stack));
+const $ = (i) => document.getElementById(i);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const T = {
+  ar: { title: 'دليل المبنى', search: 'ابحث عن مكان...', calc: 'ابدأ الاتجاهات', acc: 'مسار لذوي الهمم', accHint: 'بدون سلالم متحركة، بالمصاعد فقط', hint: 'اضغط على نقطتين في الخريطة، أو اسحب وكبّر.',
+    tRoute: 'المسار', tReports: 'البلاغات', tAdmin: 'الإحصائيات', report: 'بلّغ عن عائق', reports: 'البلاغات الحالية', send: 'أرسل البلاغ', stats: 'إحصائيات',
+    login: 'تسجيل الدخول', register: 'حساب جديد', logout: 'تسجيل الخروج', guest: 'تصفح كزائر', yourname: 'اسمك', email: 'البريد الإلكتروني', password: 'كلمة المرور (8 أحرف على الأقل)', hello: 'أهلاً', signin: 'دخول',
+    student: 'طالب', community: 'زائر', admin: 'أدمن', maint: 'صيانة', elev: 'مصعد معطل', closed: 'طريق مغلق', crowd: 'ازدحام', pending: 'قيد المراجعة', active: 'نشط', resolved: 'تم الحل', rejected: 'مرفوض',
+    approve: 'اعتمد', reject: 'ارفض', solved: 'تم الحل', confirm: 'أكّد', expires: 'ينتهي بعد {h} ساعة', near: 'قرب',
+    same: 'اختر مكانين مختلفين.', nopath: 'لا يوجد مسار متاح حالياً بسبب العوائق أو القيود.', m: 'متر', min: 'دقيقة', accBadge: 'لذوي الهمم', walkm: 'امشِ {m} متر', left: 'لف يسار', right: 'لف يمين',
+    start: 'ابدأ من', arrive: 'وصول إلى', lift: 'المصعد', esc: 'السلم المتحرك', take: 'استخدم {x} من {a} إلى {b}',
+    sent: 'تم إرسال البلاغ للمراجعة.', sentadm: 'تم تفعيل العائق مباشرة.', upd: 'تم التحديث. أعد حساب المسار.', none: 'لا توجد بلاغات.', totalUsers: 'المستخدمين', totalReports: 'البلاغات', topPlaces: 'أكتر الأماكن بلاغات', welcome: 'أهلاً بيك',
+    e_invalid_credentials: 'البريد أو كلمة المرور غير صحيحة.', e_email_taken: 'البريد ده مسجّل بالفعل.', e_invalid_input: 'راجع البيانات المدخلة.', e_duplicate: 'البلاغ ده موجود بالفعل.', e_unauthorized: 'سجّل الدخول الأول.', e_forbidden: 'مش مسموح لك بالعملية دي.', e_not_found: 'غير موجود.', e_server_error: 'حصل خطأ في السيرفر.' },
+  en: { title: 'Indoor Navigator', search: 'Search for a place...', calc: 'Get directions', acc: 'Accessible route', accHint: 'No escalators, lifts only', hint: 'Tap two points on the map, or drag and zoom.',
+    tRoute: 'Route', tReports: 'Reports', tAdmin: 'Statistics', report: 'Report an obstacle', reports: 'Current reports', send: 'Submit report', stats: 'Statistics',
+    login: 'Sign in', register: 'Create account', logout: 'Sign out', guest: 'Continue as guest', yourname: 'Your name', email: 'Email', password: 'Password (min 8 characters)', hello: 'Hello', signin: 'Sign in',
+    student: 'Student', community: 'Visitor', admin: 'Admin', maint: 'Maintenance', elev: 'Lift out of order', closed: 'Road closed', crowd: 'Crowded', pending: 'Pending', active: 'Active', resolved: 'Resolved', rejected: 'Rejected',
+    approve: 'Approve', reject: 'Reject', solved: 'Resolved', confirm: 'Confirm', expires: 'expires in {h} h', near: 'near',
+    same: 'Pick two different places.', nopath: 'No route available right now because of obstacles or restrictions.', m: 'm', min: 'min', accBadge: 'Accessible', walkm: 'Walk {m} m', left: 'Turn left', right: 'Turn right',
+    start: 'Start at', arrive: 'Arrive at', lift: 'the lift', esc: 'the escalator', take: 'Take {x} from {a} to {b}',
+    sent: 'Report sent for review.', sentadm: 'Obstacle activated immediately.', upd: 'Updated. Recalculate the route.', none: 'No reports.', totalUsers: 'Users', totalReports: 'Reports', topPlaces: 'Most reported places', welcome: 'Welcome',
+    e_invalid_credentials: 'Wrong email or password.', e_email_taken: 'This email is already registered.', e_invalid_input: 'Please check the entered data.', e_duplicate: 'This report already exists.', e_unauthorized: 'Please sign in first.', e_forbidden: 'You are not allowed to do that.', e_not_found: 'Not found.', e_server_error: 'Server error.' }
+};
+Object.assign(T.ar, { editMap: 'تحرير خريطة المبنى', e_invalid_map: 'بيانات الخريطة غير صالحة. اضغط فحص وراجع.', e_not_connected: 'مينفعش النشر: فيه أماكن غير متصلة بباقي الشبكة.', nomap: 'المبنى ده لسه مفيهوش خريطة.', venues: 'المباني', published: 'منشور', draft: 'مسودة', places: 'مكان', publish: 'انشر', unpublish: 'إخفاء', adminEmail: 'إيميل مدير المبنى', addAdmin: 'إضافة مدير', newVenue: 'مبنى جديد', nameAr: 'الاسم بالعربي', nameEn: 'الاسم بالإنجليزي', create: 'إنشاء', adminAdded: 'تمت إضافة المدير.', venueDone: 'تم التحديث.', e_slug_taken: 'الاسم المختصر مستخدم بالفعل.', e_user_not_found: 'مفيش مستخدم بالإيميل ده.', forgot: 'نسيت كلمة المرور؟', sendLink: 'أرسل رابط الاستعادة', resetBtn: 'تعيين كلمة المرور', newPw: 'كلمة المرور الجديدة (8 أحرف على الأقل)', back: 'رجوع', forgotSent: 'لو الإيميل مسجّل عندنا، هيوصلك رابط الاستعادة خلال دقايق.', resetOk: 'تم تغيير كلمة المرور. سجّل الدخول بها.', verifyMsg: 'أكّد بريدك الإلكتروني (شيّك على الإيميل) عشان تقدر تبلّغ وتأكّد البلاغات.', resend: 'أعد الإرسال', verifyOk: 'تم تأكيد بريدك الإلكتروني ✓', verifySent: 'بعتنا لك رابط التأكيد على الإيميل.', e_too_many_requests: 'محاولات كتير. جرّب بعد شوية.', e_email_not_verified: 'لازم تأكّد بريدك الإلكتروني الأول.', e_invalid_token: 'الرابط غير صالح أو منتهي.' });
+Object.assign(T.en, { editMap: 'Edit building map', e_invalid_map: 'The map data is invalid. Run Check and review.', e_not_connected: 'Cannot publish: some places are not connected to the rest of the network.', nomap: 'This building has no map yet.', venues: 'Buildings', published: 'Published', draft: 'Draft', places: 'places', publish: 'Publish', unpublish: 'Unpublish', adminEmail: 'Building admin email', addAdmin: 'Add admin', newVenue: 'New building', nameAr: 'Arabic name', nameEn: 'English name', create: 'Create', adminAdded: 'Admin added.', venueDone: 'Updated.', e_slug_taken: 'That short name is already used.', e_user_not_found: 'No user with that email.', forgot: 'Forgot password?', sendLink: 'Send reset link', resetBtn: 'Set password', newPw: 'New password (min 8 characters)', back: 'Back', forgotSent: 'If that email is registered, a reset link is on its way.', resetOk: 'Password changed. Please sign in.', verifyMsg: 'Please confirm your email (check your inbox) to report and confirm obstacles.', resend: 'Resend', verifyOk: 'Email confirmed ✓', verifySent: 'We sent a confirmation link to your email.', e_too_many_requests: 'Too many attempts. Try again later.', e_email_not_verified: 'Please confirm your email first.', e_invalid_token: 'This link is invalid or has expired.' });
+Object.assign(T.ar, { scanLbl: 'امسح كود QR لتحديد مكانك', scanTitle: 'امسح كود QR', scanPhoto: '🖼 صورة', scanAim: 'وجّه الكاميرا ناحية كود QR الموجود في المكان.', scanNoCam: 'الكاميرا مش متاحة (لازم رابط https وإذن الكاميرا). تقدر تختار صورة للكود بدلها.', scanDenied: 'إذن الكاميرا مرفوض. فعّله من إعدادات المتصفح، أو اختار صورة للكود.', scanBad: 'الكود ده مش تابع لمكان في التطبيق.', scanNone: 'مفيش كود QR واضح في الصورة.' });
+Object.assign(T.en, { scanLbl: 'Scan a QR code to set your location', scanTitle: 'Scan a QR code', scanPhoto: '🖼 Photo', scanAim: 'Point the camera at the QR code placed at the spot.', scanNoCam: 'The camera is not available (it needs an https link and camera permission). You can choose a photo of the code instead.', scanDenied: 'Camera permission was denied. Enable it in the browser settings, or choose a photo of the code.', scanBad: 'That code does not belong to a place in this app.', scanNone: 'No clear QR code found in the photo.' });
+Object.assign(T.ar, { nearest: 'الأقرب إليك:', nearRestroom: 'دورة مياه', nearAccRestroom: 'دورة مياه لذوي الهمم', nearEntrance: 'مدخل', nearFood: 'أكل وشرب', nearNone: 'مفيش مكان من النوع ده متاح.', nearestIs: 'الأقرب:', share: 'مشاركة المسار', copied: 'تم نسخ الرابط.', routeChanged: 'المسار اتغيّر بسبب بلاغ جديد.', youAreHere: 'أنت هنا:', qrBtn: 'أكواد QR للأماكن', qrTitle: 'أكواد QR للأماكن', qrHint: 'اطبع الأكواد وعلّقها في أماكنها. لما حد يمسحها بكاميرا الموبايل، بيفتح التطبيق وبيبدأ المسار من مكانه.', qrNeedSave: 'بعض الأماكن ملهاش كود. افتح المحرر واحفظ الخريطة مرة عشان تتولد أكوادها.', qrLocal: 'تنبيه: الأكواد بتشاور على عنوان الجهاز الحالي (localhost). افتح التطبيق من رابطه النهائي قبل الطباعة.', print: 'طباعة', close: 'إغلاق' });
+Object.assign(T.en, { nearest: 'Nearest to you:', nearRestroom: 'Restroom', nearAccRestroom: 'Accessible restroom', nearEntrance: 'Entrance', nearFood: 'Food & drink', nearNone: 'No place of that kind is available.', nearestIs: 'Nearest:', share: 'Share route', copied: 'Link copied.', routeChanged: 'Your route changed because of a new report.', youAreHere: 'You are here:', qrBtn: 'QR codes for places', qrTitle: 'QR codes for places', qrHint: 'Print the codes and put them at their places. Scanning one with a phone camera opens the app with the route starting from there.', qrNeedSave: 'Some places have no code yet. Open the editor and save the map once to generate them.', qrLocal: 'Note: the codes point to this device (localhost). Open the app from its final URL before printing.', print: 'Print', close: 'Close' });
+Object.assign(T.ar, { iosInstall: 'على الآيفون: اضغط زر المشاركة ⬆️ في Safari ثم "إضافة إلى الشاشة الرئيسية".', install: '📲 ثبّت التطبيق', offlineMsg: 'أنت غير متصل بالإنترنت. بتشوف آخر بيانات محفوظة، والمسارات شغالة.', e_offline: 'لا يوجد اتصال بالإنترنت.', users: 'المستخدمون', activity: 'سجل العمليات', searchUsers: 'ابحث بالاسم أو الإيميل...', block: 'حظر', unblock: 'إلغاء الحظر', blocked: 'محظور', e_account_blocked: 'الحساب ده محظور. تواصل مع الإدارة.', e_last_admin: 'مينفعش: ده آخر أدمن نشط.',
+  a_report_status: 'غيّر حالة بلاغ', a_venue_create: 'أنشأ مبنى', a_venue_publish: 'نشر مبنى', a_venue_unpublish: 'أخفى مبنى', a_venue_rename: 'غيّر اسم مبنى', a_map_save: 'حفظ خريطة', a_admin_add: 'أضاف مدير مبنى', a_admin_remove: 'أزال مدير مبنى', a_user_block: 'حظر مستخدم', a_user_unblock: 'ألغى حظر', a_user_role: 'غيّر صلاحية', speak: 'اقرأ الاتجاهات', stopSpeak: 'إيقاف الصوت', noVoice: 'جهازك مفيهوش صوت عربي. ممكن تضيفه من إعدادات اللغة.', ok: 'تم' });
+Object.assign(T.en, { iosInstall: 'On iPhone: tap the Share button ⬆️ in Safari, then "Add to Home Screen".', install: '📲 Install app', offlineMsg: 'You are offline. Showing the last saved data; routing still works.', e_offline: 'No internet connection.', users: 'Users', activity: 'Activity log', searchUsers: 'Search by name or email...', block: 'Block', unblock: 'Unblock', blocked: 'Blocked', e_account_blocked: 'This account is blocked. Contact the administrators.', e_last_admin: 'Not allowed: this is the last active admin.',
+  a_report_status: 'changed a report', a_venue_create: 'created a building', a_venue_publish: 'published a building', a_venue_unpublish: 'hid a building', a_venue_rename: 'renamed a building', a_map_save: 'saved a map', a_admin_add: 'added a building admin', a_admin_remove: 'removed a building admin', a_user_block: 'blocked a user', a_user_unblock: 'unblocked a user', a_user_role: 'changed a role', speak: 'Read directions aloud', stopSpeak: 'Stop audio', noVoice: 'This device has no Arabic voice installed. You can add one in the language settings.', ok: 'OK' });
+Object.assign(T.ar, { skip: 'تخطي إلى المحتوى', helpLbl: 'مساعدة', langLbl: 'تغيير اللغة', fromLbl: 'نقطة البداية', toLbl: 'الوجهة', swapLbl: 'تبديل البداية والوجهة', favLbl: 'إضافة الوجهة للمفضلة', placeLbl: 'المكان', zoomIn: 'تكبير', zoomOut: 'تصغير', zoomReset: 'إعادة ضبط الخريطة', mapKeys: 'الخريطة: الأسهم للتحريك، + و - للتكبير والتصغير، 0 للعودة.',
+  exportData: 'تنزيل بياناتي', deleteAccount: 'حذف حسابي', deleteWarn: 'هيتحذف حسابك وأماكنك المفضلة نهائياً. البلاغات اللي عملتها هتفضل كمعلومة مجهولة. اكتب كلمة المرور للتأكيد.', deleteConfirm: 'احذف حسابي نهائياً', cancel: 'إلغاء', deleted: 'تم حذف حسابك.', privacy: 'سياسة الخصوصية', terms: 'شروط الاستخدام', iAccept: 'أوافق على', and: 'و', e_terms_required: 'لازم توافق على الشروط وسياسة الخصوصية.',
+  ty_ent: 'مدخل', ty_wc: 'دورة مياه', ty_wca: 'دورة مياه لذوي الهمم', ty_shop: 'محل', ty_food: 'أكل وشرب', ty_other: 'مكان', fromHere: 'ابدأ من هنا', toHere: 'اتجاهات إلى هنا',
+  analytics: 'تحليلات آخر 30 يوم', backup: '⬇ تنزيل نسخة احتياطية', anRoutes: 'مسارات', anAcc: 'ذوي الهمم', anViews: 'مشاهدات أماكن', anNearest: 'بحث "الأقرب"', anQr: 'مسح QR', anTopRoutes: 'أكتر المسارات', anTopPlaces: 'أكتر الأماكن مشاهدة', noData: 'لسه مفيش بيانات.',
+  tourTitle: 'أهلاً بيك 👋', tour1: 'اختار البداية والوجهة، أو اضغط على أي مكان في الخريطة.', tour2: 'استخدم "الأقرب" ووضع ذوي الهمم للوصول أسرع وأسهل.', tour3: 'شفت عائق؟ بلّغ عنه، ومسارات الناس بتتحدث. وثبّت التطبيق من الزرار فوق عشان يشتغل بدون إنترنت.', tourGo: 'يلا نبدأ' });
+Object.assign(T.en, { skip: 'Skip to content', helpLbl: 'Help', langLbl: 'Change language', fromLbl: 'Start point', toLbl: 'Destination', swapLbl: 'Swap start and destination', favLbl: 'Save destination as favourite', placeLbl: 'Place', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomReset: 'Reset map view', mapKeys: 'Map: arrow keys to pan, plus and minus to zoom, 0 to reset.',
+  exportData: 'Download my data', deleteAccount: 'Delete my account', deleteWarn: 'Your account and favourites will be deleted permanently. Reports you made stay as anonymous information. Enter your password to confirm.', deleteConfirm: 'Delete my account permanently', cancel: 'Cancel', deleted: 'Your account was deleted.', privacy: 'Privacy policy', terms: 'Terms of use', iAccept: 'I accept the', and: 'and', e_terms_required: 'You must accept the terms and privacy policy.',
+  ty_ent: 'Entrance', ty_wc: 'Restroom', ty_wca: 'Accessible restroom', ty_shop: 'Shop', ty_food: 'Food & drink', ty_other: 'Place', fromHere: 'Start here', toHere: 'Directions here',
+  analytics: 'Analytics, last 30 days', backup: '⬇ Download database backup', anRoutes: 'Routes', anAcc: 'Accessible', anViews: 'Place views', anNearest: '"Nearest" searches', anQr: 'QR scans', anTopRoutes: 'Top routes', anTopPlaces: 'Most viewed places', noData: 'No data yet.',
+  tourTitle: 'Welcome 👋', tour1: 'Pick a start and a destination, or tap any place on the map.', tour2: 'Use "Nearest" and the accessible mode to get there faster and easier.', tour3: 'Spotted an obstacle? Report it and everyone\'s routes update. Install the app with the button on top to use it offline.', tourGo: "Let's go" });
+let D, tok = localStorage.getItem('tok') || '';
+const S = { venue: 0, venues: [], lang: localStorage.getItem('lang') || 'ar', user: null, O: [], fav: [], stats: null, tab: 'route', rtype: 'maint', from: 0, to: 0, route: null, view: 2, mode: 'login', gp: 0 };
+/* ---------- bottom sheet (phones) ---------- */
+const isMobile = () => matchMedia('(max-width:860px)').matches;
+const sheetPx = (st) => (st === 'peek' ? 150 : st === 'half' ? Math.round(innerHeight * 0.5) : Math.round(innerHeight * 0.86));
+function setSheet(st) {
+  const root = document.documentElement.style;
+  if (!isMobile()) { root.removeProperty('--sheet-vis'); S.inset = 0; S.sheet = null; return; }
+  S.sheet = st; S.inset = sheetPx(st); root.setProperty('--sheet-vis', S.inset + 'px');
 }
-
-/**
- * opts: { mailer, requireVerified, baseUrl, rate }
- *  - mailer: { send(to, subject, text) } (default: Resend via env, or console in development)
- *  - requireVerified: block reporting/voting until the email is confirmed (default: only when a real mailer exists)
- */
-function createApp(db, opts = {}) {
-  const real = opts.mailer ?? mailers.fromEnv();
-  const mail = real || (process.env.NODE_ENV !== 'production' ? mailers.consoleMailer : null);
-  const requireVerified = opts.requireVerified ?? !!real;
-  const baseUrl = (opts.baseUrl || process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
-  const R = { loginEmail: 5, loginIp: 30, registerIp: 10, mailIp: 10, mailEmail: 3, ...opts.rate };
-  const limiter = createLimiter();
-  const trustProxy = process.env.TRUST_PROXY === '1';
-  const ipOf = (req) => (trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress;
-
-  const managesOf = (id) => db.prepare('SELECT venue_id FROM venue_admins WHERE user_id=?').all(id).map((r) => r.venue_id);
-  const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, verified: !!u.verified, manages: managesOf(u.id) });
-  /** Who did what: kept for building admins (their building) and the super admin (everything). */
-  const log = (actor, action, { venue = null, target = null, detail = null } = {}) =>
-    db.prepare('INSERT INTO audit(at,actor_id,venue_id,action,target,detail) VALUES(?,?,?,?,?,?)').run(Date.now(), actor?.id ?? null, venue, action, target, detail === null ? null : String(detail));
-  const isMgr = (me, vid) => !!me && (me.role === 'admin' || me.manages.has(vid));
-  /** Resolve ?venue= / body.venue (default: first published venue). Unpublished venues are visible to their managers only. */
-  function venueRow(me, raw) {
-    const id = Number(raw ?? db.prepare('SELECT MIN(id) AS id FROM venues WHERE published=1').get().id);
-    const row = Number.isInteger(id) && db.prepare('SELECT id,slug,name_ar,name_en,places,version,published FROM venues WHERE id=?').get(id);
-    if (!row || (!row.published && !isMgr(me, row.id))) fail(404, 'not_found');
-    return row;
-  }
-
-  async function sendLink(user, kind) {
-    if (!mail) return;
-    const raw = crypto.randomBytes(32).toString('base64url');
-    db.prepare('INSERT INTO email_tokens(user_id,kind,hash,expires_at) VALUES(?,?,?,?)').run(user.id, kind, sha(raw), Date.now() + (kind === 'reset' ? HOUR : 24 * HOUR));
-    const link = `${baseUrl}/#${kind}=${raw}`;
-    const v = kind === 'verify';
-    try {
-      await mail.send(user.email, v ? 'Confirm your email / تأكيد البريد الإلكتروني' : 'Reset your password / استعادة كلمة المرور',
-        `${v ? 'Confirm your email:' : 'Reset your password (valid for 1 hour):'}\n${link}\n\n${v ? 'أكّد بريدك الإلكتروني:' : 'استعادة كلمة المرور (صالح لساعة):'}\n${link}\n`);
-    } catch (e) { console.error('mail failed:', e.message); }
-  }
-  function consume(raw, kind) {
-    const row = db.prepare('SELECT * FROM email_tokens WHERE hash=? AND kind=? AND used=0 AND expires_at>?').get(sha(String(raw || '')), kind, Date.now());
-    if (!row) fail(400, 'invalid_token');
-    db.prepare('UPDATE email_tokens SET used=1 WHERE id=?').run(row.id);
-    return row.user_id;
-  }
-
-  const listReports = (me, venueId) => {
-    db.prepare("UPDATE reports SET status='resolved' WHERE status='active' AND expires_at IS NOT NULL AND expires_at < ?").run(Date.now());
-    const rows = db.prepare(`SELECT r.id,r.place,r.type,r.status,r.created_at,r.expires_at,r.user_id,u.name AS user,
-      (SELECT COUNT(*) FROM votes v WHERE v.report_id=r.id) AS votes,
-      EXISTS(SELECT 1 FROM votes v WHERE v.report_id=r.id AND v.user_id=?) AS voted
-      FROM reports r JOIN users u ON u.id=r.user_id WHERE r.venue_id=? ORDER BY r.id DESC`).all(me?.id || 0, venueId);
-    return rows.filter((r) => isMgr(me, venueId) || r.status === 'active' || (me && (r.user_id === me.id || r.status === 'pending')))
-      .map(({ user_id, voted, ...r }) => ({ ...r, voted: !!voted, mine: !!me && user_id === me.id }));
+(function sheetGestures() {
+  const g = $('grab'), panel = document.querySelector('.panel'); let y0 = 0, h0 = 0, t0 = 0, moving = false, h = 0;
+  g.addEventListener('pointerdown', (e) => { moving = true; y0 = e.clientY; h0 = sheetPx(S.sheet || 'peek'); h = h0; t0 = e.timeStamp; g.setPointerCapture(e.pointerId); panel.classList.add('drag'); });
+  g.addEventListener('pointermove', (e) => { if (!moving) return; h = Math.min(sheetPx('full'), Math.max(sheetPx('peek'), h0 + (y0 - e.clientY))); document.documentElement.style.setProperty('--sheet-vis', h + 'px'); S.inset = h; });
+  const end = (e) => {
+    if (!moving) return; moving = false; panel.classList.remove('drag');
+    const states = ['peek', 'half', 'full'], dy = y0 - e.clientY, v = dy / Math.max(1, e.timeStamp - t0), target = h + v * 120;   // a quick flick carries on
+    let best = states.reduce((a, s) => (Math.abs(sheetPx(s) - target) < Math.abs(sheetPx(a) - target) ? s : a));
+    if (Math.abs(dy) < 6) best = S.sheet === 'peek' ? 'half' : 'peek';                  // a tap toggles
+    setSheet(best); if (S.route && S.route.nodes) fitRoute();
   };
-
-  async function handle(req, res, u) {
-    const ip = ipOf(req);
-    let me = auth.verifyToken((req.headers.authorization || '').slice(7));
-    if (me) {   // role / password-version always come from the database, so password changes revoke old sessions
-      const row = db.prepare('SELECT id,role,tv,verified,blocked FROM users WHERE id=?').get(me.id);
-      me = row && !row.blocked && row.tv === me.tv ? { id: row.id, role: row.role, verified: !!row.verified, manages: new Set(managesOf(row.id)) } : null;
-    }
-    const { method } = req, p = u.pathname;
-    const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
-    const body = method === 'GET' ? {} : await readBody(req, method === 'PUT' && /\/map$/.test(p) ? 15e6 : 1e5);   // map uploads (with floor-plan images) may be large
-    const str = (v, min, max) => (typeof v === 'string' && v.trim().length >= min && v.length <= max ? v.trim() : fail(400, 'invalid_input'));
-    const needUser = () => { if (!me) fail(401, 'unauthorized'); };
-    const needVerified = () => { needUser(); if (requireVerified && !me.verified && me.role !== 'admin') fail(403, 'email_not_verified'); };
-
-    if (method === 'GET' && p === '/api/health') { db.prepare('SELECT 1').get(); return send(200, { ok: true }); }
-
-    if (method === 'POST' && p === '/api/register') {
-      if (!limiter.hit('reg:' + ip, R.registerIp, HOUR)) fail(429, 'too_many_requests');
-      const name = str(body.name, 2, 60), email = str(body.email, 5, 120).toLowerCase(), pw = str(body.password, 8, 100);
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !['student', 'community'].includes(body.role)) fail(400, 'invalid_input');
-      if (body.accepted !== true) fail(400, 'terms_required');   // consent to the terms and privacy policy is explicit
-      if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) fail(409, 'email_taken');
-      const { salt, hash } = auth.hashPassword(pw);
-      const verified = requireVerified ? 0 : 1;
-      const id = Number(db.prepare('INSERT INTO users(name,email,salt,hash,role,verified,terms_at) VALUES(?,?,?,?,?,?,?)').run(name, email, salt, hash, body.role, verified, Date.now()).lastInsertRowid);
-      const user = publicUser({ id, name, email, role: body.role, verified });
-      if (requireVerified) await sendLink(user, 'verify');
-      return send(201, { token: auth.sign({ id, tv: 0 }), user, verifyRequired: requireVerified });
-    }
-    if (method === 'POST' && p === '/api/login') {
-      const email = String(body.email || '').toLowerCase().trim(), ek = 'login:' + email, ik = 'loginip:' + ip;
-      if (limiter.count(ek, WINDOW) >= R.loginEmail || limiter.count(ik, WINDOW) >= R.loginIp) fail(429, 'too_many_requests');
-      const row = db.prepare('SELECT * FROM users WHERE email=?').get(email);
-      if (!row || !auth.checkPassword(String(body.password || ''), row.salt, row.hash)) {
-        limiter.hit(ek, R.loginEmail + 1, WINDOW); limiter.hit(ik, R.loginIp + 1, WINDOW);
-        fail(401, 'invalid_credentials');
-      }
-      limiter.clear(ek);
-      if (row.blocked) fail(403, 'account_blocked');
-      return send(200, { token: auth.sign({ id: row.id, tv: row.tv }), user: publicUser(row) });
-    }
-    if (method === 'GET' && p === '/api/me') {
-      needUser();
-      return send(200, { user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(me.id)) });
-    }
-
-    // ----- your data: export and delete
-    if (method === 'GET' && p === '/api/me/export') {
-      needUser();
-      const user = db.prepare('SELECT id,name,email,role,verified,terms_at FROM users WHERE id=?').get(me.id);
-      const out = {
-        exported_at: new Date().toISOString(), user: { ...user, verified: !!user.verified, terms_accepted_at: user.terms_at ? new Date(user.terms_at).toISOString() : null, terms_at: undefined },
-        favorites: db.prepare('SELECT v.slug AS venue, f.place FROM favorites f JOIN venues v ON v.id=f.venue_id WHERE f.user_id=?').all(me.id),
-        reports: db.prepare('SELECT v.slug AS venue, r.place, r.type, r.status, r.created_at FROM reports r JOIN venues v ON v.id=r.venue_id WHERE r.user_id=? ORDER BY r.id').all(me.id).map((r) => ({ ...r, created_at: new Date(r.created_at).toISOString() })),
-        confirmations_given: db.prepare('SELECT COUNT(*) AS n FROM votes WHERE user_id=?').get(me.id).n,
-        manages: managesOf(me.id),
-      };
-      res.setHeader('Content-Disposition', 'attachment; filename="my-data.json"');
-      return send(200, out);
-    }
-    if (method === 'DELETE' && p === '/api/me') {
-      needUser();
-      const row = db.prepare('SELECT * FROM users WHERE id=?').get(me.id);
-      if (!auth.checkPassword(String(body.password || ''), row.salt, row.hash)) fail(401, 'invalid_credentials');
-      if (row.role === 'admin' && db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin' AND blocked=0 AND id<>?").get(me.id).n === 0) fail(400, 'last_admin');
-      let ghost = db.prepare("SELECT id FROM users WHERE email='deleted@invalid'").get();
-      if (!ghost) { const g = auth.hashPassword(crypto.randomBytes(16).toString('hex')); ghost = { id: Number(db.prepare("INSERT INTO users(name,email,salt,hash,role,verified,blocked) VALUES('Deleted user / مستخدم محذوف','deleted@invalid',?,?,'community',1,1)").run(g.salt, g.hash).lastInsertRowid) }; }
-      db.exec('BEGIN');
-      try {
-        db.prepare('UPDATE reports SET user_id=? WHERE user_id=?').run(ghost.id, me.id);          // community safety info stays, without the author
-        for (const t of ['votes', 'favorites', 'venue_admins', 'email_tokens']) db.prepare(`DELETE FROM ${t} WHERE user_id=?`).run(me.id);
-        db.prepare('UPDATE audit SET actor_id=NULL WHERE actor_id=?').run(me.id);
-        db.prepare('DELETE FROM users WHERE id=?').run(me.id);
-        db.exec('COMMIT');
-      } catch (e) { db.exec('ROLLBACK'); throw e; }
-      return send(200, { ok: true });
-    }
-
-    // ----- anonymous usage counters (for building admins) and client error reports
-    if (method === 'POST' && p === '/api/event') {
-      if (!limiter.hit('ev:' + ip, 240, HOUR)) fail(429, 'too_many_requests');
-      const vr = venueRow(null, body.venue);
-      if (!EVENT_KINDS.includes(body.kind) || !/^[a-z0-9#>|:_-]{0,60}$/.test(String(body.key ?? ''))) fail(400, 'invalid_input');
-      db.prepare('INSERT INTO events(venue_id,day,kind,key,n) VALUES(?,?,?,?,1) ON CONFLICT(venue_id,day,kind,key) DO UPDATE SET n=n+1').run(vr.id, new Date().toISOString().slice(0, 10), body.kind, String(body.key ?? ''));
-      res.writeHead(204); return res.end();
-    }
-    if (method === 'POST' && p === '/api/client-error') {
-      if (!limiter.hit('cerr:' + ip, 20, HOUR)) fail(429, 'too_many_requests');
-      const s = (v, n) => String(v ?? '').slice(0, n);
-      notify('client', `client error: ${s(body.message, 300)} @ ${s(body.source, 200)}${body.stack ? '\n' + s(body.stack, 600) : ''}`);
-      res.writeHead(204); return res.end();
-    }
-    if (method === 'GET' && p === '/api/analytics') {
-      needUser();
-      const vr = venueRow(me, u.searchParams.get('venue') ?? undefined);
-      if (!isMgr(me, vr.id)) fail(403, 'forbidden');
-      const days = Math.min(90, Math.max(1, Number(u.searchParams.get('days')) || 30)), since = new Date(Date.now() - (days - 1) * 864e5).toISOString().slice(0, 10);
-      const rows = db.prepare('SELECT day,kind,key,SUM(n) AS n FROM events WHERE venue_id=? AND day>=? GROUP BY day,kind,key').all(vr.id, since);
-      const totals = {}, tops = {}, series = {};
-      for (const r of rows) {
-        totals[r.kind] = (totals[r.kind] || 0) + r.n;
-        (tops[r.kind] ||= {})[r.key] = ((tops[r.kind] || {})[r.key] || 0) + r.n;
-        (series[r.day] ||= { day: r.day, routes: 0, views: 0 }); if (r.kind === 'route') series[r.day].routes += r.n; if (r.kind === 'place_view') series[r.day].views += r.n;
-      }
-      const top = Object.fromEntries(['route', 'place_view', 'nearest', 'qr_scan'].map((k) => [k, Object.entries(tops[k] || {}).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([key, n]) => ({ key, n }))]));
-      return send(200, { days, totals, top, series: Object.values(series).sort((a, b) => a.day.localeCompare(b.day)) });
-    }
-    if (method === 'GET' && p === '/api/backup') {
-      needUser(); if (me.role !== 'admin') fail(403, 'forbidden');
-      const tmp = path.join(os.tmpdir(), `nav-backup-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.db`);
-      db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
-      log(me, 'backup_download');
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="navigator-${new Date().toISOString().slice(0, 10)}.db"` });
-      const rs = fs.createReadStream(tmp); rs.on('close', () => fs.rm(tmp, () => {})); return rs.pipe(res);
-    }
-
-    // ----- email verification, password reset, password change
-    if (method === 'POST' && p === '/api/verify') {
-      db.prepare('UPDATE users SET verified=1 WHERE id=?').run(consume(body.token, 'verify'));
-      return send(200, { ok: true });
-    }
-    if (method === 'POST' && p === '/api/resend') {
-      needUser();
-      const row = db.prepare('SELECT * FROM users WHERE id=?').get(me.id);
-      if (!row.verified) {
-        if (!limiter.hit('mailip:' + ip, R.mailIp, HOUR) || !limiter.hit('mail:' + row.email, R.mailEmail, HOUR)) fail(429, 'too_many_requests');
-        await sendLink(row, 'verify');
-      }
-      return send(200, { ok: true });
-    }
-    if (method === 'POST' && p === '/api/forgot') {
-      const email = String(body.email || '').toLowerCase().trim();
-      if (!limiter.hit('mailip:' + ip, R.mailIp, HOUR) || !limiter.hit('mail:' + email, R.mailEmail, HOUR)) fail(429, 'too_many_requests');
-      const row = db.prepare('SELECT * FROM users WHERE email=?').get(email);
-      if (row) await sendLink(row, 'reset');
-      return send(200, { ok: true });     // same answer whether or not the account exists
-    }
-    if (method === 'POST' && p === '/api/reset') {
-      const pw = str(body.password, 8, 100), uid = consume(body.token, 'reset'), { salt, hash } = auth.hashPassword(pw);
-      db.prepare('UPDATE users SET salt=?, hash=?, tv=tv+1, verified=1 WHERE id=?').run(salt, hash, uid);   // also signs out every old session
-      return send(200, { ok: true });
-    }
-    if (method === 'POST' && p === '/api/password') {
-      needUser();
-      const row = db.prepare('SELECT * FROM users WHERE id=?').get(me.id), pw = str(body.password, 8, 100);
-      if (!auth.checkPassword(String(body.current || ''), row.salt, row.hash)) fail(401, 'invalid_credentials');
-      const { salt, hash } = auth.hashPassword(pw);
-      db.prepare('UPDATE users SET salt=?, hash=?, tv=tv+1 WHERE id=?').run(salt, hash, me.id);
-      return send(200, { token: auth.sign({ id: me.id, tv: row.tv + 1 }) });
-    }
-
-    // ----- reports
-    if (method === 'GET' && p === '/api/reports') return send(200, { reports: listReports(me, venueRow(me, u.searchParams.get('venue') ?? undefined).id) });
-    if (method === 'POST' && p === '/api/reports') {
-      needVerified();
-      const vr = venueRow(me, body.venue);
-      if (!Number.isInteger(body.place) || body.place < 0 || body.place >= vr.places || !TYPES.includes(body.type)) fail(400, 'invalid_input');
-      if (db.prepare("SELECT 1 FROM reports WHERE venue_id=? AND place=? AND type=? AND status IN ('pending','active')").get(vr.id, body.place, body.type)) fail(409, 'duplicate');
-      const status = isMgr(me, vr.id) ? 'active' : 'pending';
-      const id = Number(db.prepare('INSERT INTO reports(venue_id,place,type,user_id,status,created_at,expires_at) VALUES(?,?,?,?,?,?,?)').run(vr.id, body.place, body.type, me.id, status, Date.now(), status === 'active' ? Date.now() + TTL : null).lastInsertRowid);
-      return send(201, { id, status });
-    }
-    if (method === 'GET' && p === '/api/favorites') {
-      needUser();
-      const vr = venueRow(me, u.searchParams.get('venue') ?? undefined);
-      return send(200, { favorites: db.prepare('SELECT place FROM favorites WHERE user_id=? AND venue_id=? ORDER BY place').all(me.id, vr.id).map((r) => r.place) });
-    }
-    const f = p.match(/^\/api\/favorites\/(\d+)$/);
-    if (f && (method === 'PUT' || method === 'DELETE')) {
-      needUser();
-      const place = Number(f[1]), vr = venueRow(me, u.searchParams.get('venue') ?? undefined);
-      if (place >= vr.places) fail(400, 'invalid_input');
-      if (method === 'PUT') db.prepare('INSERT OR IGNORE INTO favorites(user_id,venue_id,place) VALUES(?,?,?)').run(me.id, vr.id, place);
-      else db.prepare('DELETE FROM favorites WHERE user_id=? AND venue_id=? AND place=?').run(me.id, vr.id, place);
-      return send(200, { ok: true });
-    }
-    const v = p.match(/^\/api\/reports\/(\d+)\/vote$/);
-    if (method === 'POST' && v) {
-      needVerified();
-      const rep = db.prepare('SELECT * FROM reports WHERE id=?').get(Number(v[1]));
-      if (!rep || !['pending', 'active'].includes(rep.status)) fail(404, 'not_found');
-      venueRow(me, rep.venue_id);
-      if (rep.user_id === me.id) fail(403, 'forbidden');
-      db.prepare('INSERT OR IGNORE INTO votes(report_id,user_id) VALUES(?,?)').run(rep.id, me.id);
-      const votes = db.prepare('SELECT COUNT(*) AS n FROM votes WHERE report_id=?').get(rep.id).n;
-      let status = rep.status;
-      if (status === 'pending' && votes >= VOTES_TO_ACTIVATE) {
-        status = 'active';
-        db.prepare("UPDATE reports SET status='active', expires_at=? WHERE id=?").run(Date.now() + TTL, rep.id);
-      }
-      return send(200, { votes, status });
-    }
-    if (method === 'GET' && p === '/api/stats') {
-      needUser();
-      const vr = venueRow(me, u.searchParams.get('venue') ?? undefined);
-      if (!isMgr(me, vr.id)) fail(403, 'forbidden');
-      listReports(me, vr.id);   // runs expiry first
-      const group = (sql) => Object.fromEntries(db.prepare(sql).all(vr.id).map((r) => [r.k, r.n]));
-      return send(200, {
-        users: me.role === 'admin' ? Object.fromEntries(db.prepare('SELECT role AS k, COUNT(*) AS n FROM users GROUP BY role').all().map((r) => [r.k, r.n])) : null,
-        status: group('SELECT status AS k, COUNT(*) AS n FROM reports WHERE venue_id=? GROUP BY status'),
-        types: group('SELECT type AS k, COUNT(*) AS n FROM reports WHERE venue_id=? GROUP BY type'),
-        topPlaces: db.prepare('SELECT place, COUNT(*) AS n FROM reports WHERE venue_id=? GROUP BY place ORDER BY n DESC, place LIMIT 5').all(vr.id),
-      });
-    }
-    // ----- venues (buildings)
-    if (method === 'GET' && p === '/api/venues') {
-      const rows = db.prepare('SELECT id,slug,name_ar,name_en,places,published FROM venues ORDER BY id').all();
-      return send(200, { venues: rows.filter((r) => r.published || isMgr(me, r.id)).map((r) => ({ ...r, published: !!r.published })) });
-    }
-    if (method === 'POST' && p === '/api/venues') {
-      needUser();
-      if (me.role !== 'admin') fail(403, 'forbidden');
-      const slug = str(body.slug, 2, 40).toLowerCase(), name_ar = str(body.name_ar, 1, 80), name_en = str(body.name_en, 1, 80);
-      if (!/^[a-z0-9-]+$/.test(slug)) fail(400, 'invalid_input');
-      if (db.prepare('SELECT 1 FROM venues WHERE slug=?').get(slug)) fail(409, 'slug_taken');
-      const empty = JSON.stringify({ floors: [], N: [], E: [], P: [], W: 100, H: 100 });
-      const id = Number(db.prepare('INSERT INTO venues(slug,name_ar,name_en,map,places,published,created_at) VALUES(?,?,?,?,0,0,?)').run(slug, name_ar, name_en, empty, Date.now()).lastInsertRowid);
-      log(me, 'venue_create', { venue: id, target: slug });
-      return send(201, { id });
-    }
-    const vm = p.match(/^\/api\/venues\/(\d+)\/(map|admins|plan)(?:\/(\d+))?$/);
-    const sendPlan = (vr, f) => {
-      const row = db.prepare('SELECT plans FROM venues WHERE id=?').get(vr.id), data = (row.plans ? JSON.parse(row.plans) : {})[f];
-      if (!data) fail(404, 'not_found');
-      const etag = `W/"plan-${vr.id}-${vr.version}-${f}"`;
-      res.setHeader('ETag', etag); res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');
-      if (req.headers['if-none-match'] === etag) { res.writeHead(304); return res.end(); }
-      const [, type, b64] = data.match(/^data:(image\/\w+);base64,(.*)$/);
-      res.writeHead(200, { 'Content-Type': type }); return res.end(Buffer.from(b64, 'base64'));
-    };
-    if (method === 'GET' && vm && vm[2] === 'map') {
-      const vr = venueRow(me, vm[1]), etag = `W/"${vr.id}-${vr.version}"`;
-      res.setHeader('Cache-Control', 'no-cache'); res.setHeader('ETag', etag);
-      if (req.headers['if-none-match'] === etag) { res.writeHead(304); return res.end(); }
-      const row = db.prepare('SELECT map, spaces, plans FROM venues WHERE id=?').get(vr.id);
-      const floorsWithPlan = Object.keys(row.plans ? JSON.parse(row.plans) : {}).map(Number);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      const info = Object.fromEntries(db.prepare('SELECT pid,desc_ar,desc_en,hours,phone FROM place_info WHERE venue_id=?').all(vr.id).map((r) => [r.pid, { d_ar: r.desc_ar || undefined, d_en: r.desc_en || undefined, hours: r.hours || undefined, phone: r.phone || undefined }]));
-      return res.end(`{"map":${row.map},"spaces":${row.spaces || 'null'},"plans":${JSON.stringify(floorsWithPlan)},"version":${vr.version},"info":${JSON.stringify(info)}}`);
-    }
-    if (method === 'GET' && vm && vm[2] === 'plan') {
-      const vr = venueRow(me, vm[1]), f = String(Number(vm[3] ?? 0));
-      return sendPlan(vr, f);
-    }
-    if (method === 'PUT' && vm && vm[2] === 'map') {
-      needUser(); const vr = venueRow(me, vm[1]);
-      if (!isMgr(me, vr.id)) fail(403, 'forbidden');
-      const map = mapcheck.validateMap(body.map), F = map.floors.length;
-      const spaces = mapcheck.validateSpaces(body.spaces, F), incoming = mapcheck.validatePlans(body.plans, F);
-      const stored = db.prepare('SELECT plans FROM venues WHERE id=?').get(vr.id).plans;
-      let plans = stored ? JSON.parse(stored) : {};
-      for (const [k, v] of Object.entries(incoming)) { if (v === null) delete plans[k]; else plans[k] = v; }
-      plans = Object.fromEntries(Object.entries(plans).filter(([k]) => Number(k) < F));
-      const info = mapcheck.validateInfo(body.info, map.P);
-      const count = map.P.length;
-      const remap = body.remap;
-      if (remap !== undefined && (!remap || typeof remap !== 'object' || Array.isArray(remap) || !Object.entries(remap).every(([k, v]) => /^\d+$/.test(k) && (v === null || (Number.isInteger(v) && v >= 0 && v < count))))) fail(400, 'invalid_map');
-      const target = (old) => (remap ? (remap[String(old)] ?? null) : (old < count ? old : null));   // where does an old place index end up?
-      db.exec('BEGIN');
-      try {
-        for (const r of db.prepare('SELECT id,place FROM reports WHERE venue_id=?').all(vr.id)) {
-          const np = target(r.place);
-          if (np === null) { db.prepare('DELETE FROM votes WHERE report_id=?').run(r.id); db.prepare('DELETE FROM reports WHERE id=?').run(r.id); }
-          else if (np !== r.place) db.prepare('UPDATE reports SET place=? WHERE id=?').run(np, r.id);
-        }
-        const favs = db.prepare('SELECT user_id,place FROM favorites WHERE venue_id=?').all(vr.id);
-        db.prepare('DELETE FROM favorites WHERE venue_id=?').run(vr.id);
-        favs.forEach((f) => { const np = target(f.place); if (np !== null) db.prepare('INSERT OR IGNORE INTO favorites(user_id,venue_id,place) VALUES(?,?,?)').run(f.user_id, vr.id, np); });
-        const keep = map.P.map((p) => p[5]).filter(Boolean);   // details follow their place id; removed places lose theirs
-        db.prepare(`DELETE FROM place_info WHERE venue_id=? ${info !== undefined ? '' : `AND pid NOT IN (${keep.map(() => '?').join(',') || "''"})`}`).run(vr.id, ...(info !== undefined ? [] : keep));
-        if (info !== undefined) for (const [pid, i] of Object.entries(info)) db.prepare('INSERT INTO place_info(venue_id,pid,desc_ar,desc_en,hours,phone) VALUES(?,?,?,?,?,?)').run(vr.id, pid, i.d_ar || null, i.d_en || null, i.hours || null, i.phone || null);
-        const ok = count > 0 && mapcheck.disconnected(map).length === 0;
-        db.prepare('UPDATE venues SET map=?, spaces=?, plans=?, places=?, version=version+1, published=CASE WHEN ? THEN published ELSE 0 END WHERE id=?')
-          .run(JSON.stringify(map), spaces ? JSON.stringify(spaces) : null, Object.keys(plans).length ? JSON.stringify(plans) : null, count, ok ? 1 : 0, vr.id);
-        log(me, 'map_save', { venue: vr.id, detail: count + ' places' });
-        if (vr.published && !ok) log(me, 'venue_unpublish', { venue: vr.id, detail: 'auto' });
-        db.exec('COMMIT');
-        return send(200, { ok: true, places: count, version: vr.version + 1, unpublished: !!vr.published && !ok });
-      } catch (e) { db.exec('ROLLBACK'); throw e; }
-    }
-    if (method === 'GET' && vm && vm[2] === 'admins') {
-      needUser(); const vr = venueRow(me, vm[1]);
-      if (!isMgr(me, vr.id)) fail(403, 'forbidden');
-      return send(200, { admins: db.prepare('SELECT u.id,u.name,u.email FROM venue_admins a JOIN users u ON u.id=a.user_id WHERE a.venue_id=?').all(vr.id) });
-    }
-    if (method === 'POST' && vm && vm[2] === 'admins') {
-      needUser(); if (me.role !== 'admin') fail(403, 'forbidden');
-      const vr = venueRow(me, vm[1]), target = db.prepare('SELECT id FROM users WHERE email=?').get(str(body.email, 3, 120).toLowerCase());
-      if (!target) fail(404, 'user_not_found');
-      db.prepare('INSERT OR IGNORE INTO venue_admins(venue_id,user_id) VALUES(?,?)').run(vr.id, target.id);
-      log(me, 'admin_add', { venue: vr.id, target: String(body.email).toLowerCase().trim() });
-      return send(200, { ok: true });
-    }
-    const va = p.match(/^\/api\/venues\/(\d+)\/admins\/(\d+)$/);
-    if (method === 'DELETE' && va) {
-      needUser(); if (me.role !== 'admin') fail(403, 'forbidden');
-      db.prepare('DELETE FROM venue_admins WHERE venue_id=? AND user_id=?').run(Number(va[1]), Number(va[2]));
-      log(me, 'admin_remove', { venue: Number(va[1]), target: 'user #' + va[2] });
-      return send(200, { ok: true });
-    }
-    const vp = p.match(/^\/api\/venues\/(\d+)$/);
-    if (method === 'PATCH' && vp) {
-      needUser(); const vr = venueRow(me, vp[1]);
-      if (!isMgr(me, vr.id)) fail(403, 'forbidden');
-      if (body.name_ar !== undefined || body.name_en !== undefined) log(me, 'venue_rename', { venue: vr.id });
-      if (body.name_ar !== undefined) db.prepare('UPDATE venues SET name_ar=? WHERE id=?').run(str(body.name_ar, 1, 80), vr.id);
-      if (body.name_en !== undefined) db.prepare('UPDATE venues SET name_en=? WHERE id=?').run(str(body.name_en, 1, 80), vr.id);
-      if (body.published !== undefined) {
-        if (typeof body.published !== 'boolean' || (body.published && vr.places === 0)) fail(400, 'invalid_input');   // an empty venue cannot go live
-        if (body.published && mapcheck.disconnected(JSON.parse(db.prepare('SELECT map FROM venues WHERE id=?').get(vr.id).map)).length) fail(400, 'not_connected');
-        db.prepare('UPDATE venues SET published=? WHERE id=?').run(body.published ? 1 : 0, vr.id);
-        log(me, body.published ? 'venue_publish' : 'venue_unpublish', { venue: vr.id });
-      }
-      return send(200, { ok: true });
-    }
-    // ----- user management and activity log
-    if (method === 'GET' && p === '/api/users') {
-      needUser(); if (me.role !== 'admin') fail(403, 'forbidden');
-      const q = '%' + String(u.searchParams.get('q') || '').replace(/[\\%_]/g, (c) => '\\' + c) + '%';
-      const limit = Math.min(100, Number(u.searchParams.get('limit')) || 50), offset = Math.max(0, Number(u.searchParams.get('offset')) || 0);
-      const where = "WHERE (u.name LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\')";
-      return send(200, {
-        total: db.prepare(`SELECT COUNT(*) AS n FROM users u ${where}`).get(q, q).n,
-        users: db.prepare(`SELECT u.id,u.name,u.email,u.role,u.verified,u.blocked,(SELECT COUNT(*) FROM reports r WHERE r.user_id=u.id) AS reports FROM users u ${where} ORDER BY u.id DESC LIMIT ? OFFSET ?`).all(q, q, limit, offset)
-          .map((r) => ({ ...r, verified: !!r.verified, blocked: !!r.blocked })),
-      });
-    }
-    const um = p.match(/^\/api\/users\/(\d+)$/);
-    if (method === 'PATCH' && um) {
-      needUser(); if (me.role !== 'admin') fail(403, 'forbidden');
-      const id = Number(um[1]), target = db.prepare('SELECT id,role,blocked,email FROM users WHERE id=?').get(id);
-      if (!target) fail(404, 'not_found');
-      if (id === me.id) fail(403, 'forbidden');                       // nobody changes their own role or blocks themselves
-      if (body.blocked !== undefined && typeof body.blocked !== 'boolean') fail(400, 'invalid_input');
-      if (body.role !== undefined && !['student', 'community', 'admin'].includes(body.role)) fail(400, 'invalid_input');
-      const losesAdmin = target.role === 'admin' && !target.blocked && (body.blocked === true || (body.role !== undefined && body.role !== 'admin'));
-      if (losesAdmin && db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin' AND blocked=0 AND id<>?").get(id).n === 0) fail(400, 'last_admin');
-      if (body.blocked !== undefined) { db.prepare('UPDATE users SET blocked=? WHERE id=?').run(body.blocked ? 1 : 0, id); log(me, body.blocked ? 'user_block' : 'user_unblock', { target: target.email }); }
-      if (body.role !== undefined) { db.prepare('UPDATE users SET role=? WHERE id=?').run(body.role, id); log(me, 'user_role', { target: target.email, detail: body.role }); }
-      return send(200, { ok: true });
-    }
-    if (method === 'GET' && p === '/api/audit') {
-      needUser();
-      const vq = u.searchParams.get('venue'), limit = Math.min(100, Number(u.searchParams.get('limit')) || 50);
-      let rows;
-      const cols = 'SELECT a.id,a.at,a.action,a.venue_id,a.target,a.detail,u.name AS actor FROM audit a LEFT JOIN users u ON u.id=a.actor_id';
-      if (vq !== null) { const vr = venueRow(me, vq); if (!isMgr(me, vr.id)) fail(403, 'forbidden'); rows = db.prepare(`${cols} WHERE a.venue_id=? ORDER BY a.id DESC LIMIT ?`).all(vr.id, limit); }
-      else { if (me.role !== 'admin') fail(403, 'forbidden'); rows = db.prepare(`${cols} ORDER BY a.id DESC LIMIT ?`).all(limit); }
-      return send(200, { entries: rows });
-    }
-    const m = p.match(/^\/api\/reports\/(\d+)$/);
-    if (method === 'PATCH' && m) {
-      needUser();
-      const target = db.prepare('SELECT venue_id FROM reports WHERE id=?').get(Number(m[1]));
-      if (!target) fail(404, 'not_found');
-      if (!isMgr(me, target.venue_id)) fail(403, 'forbidden');
-      if (!STATUSES.includes(body.status)) fail(400, 'invalid_input');
-      const r = db.prepare('UPDATE reports SET status=?, expires_at=? WHERE id=?').run(body.status, body.status === 'active' ? Date.now() + TTL : null, Number(m[1]));
-      if (!r.changes) fail(404, 'not_found');
-      log(me, 'report_status', { venue: target.venue_id, target: '#' + m[1], detail: body.status });
-      return send(200, { ok: true });
-    }
-    fail(404, 'not_found');
-  }
-
-  return http.createServer(async (req, res) => {
-    const secure = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
-    if (process.env.FORCE_HTTPS === '1' && !secure && req.headers.host) { res.writeHead(301, { Location: `https://${req.headers.host}${req.url}` }); return res.end(); }
-    res.setHeader('Content-Security-Policy', CSP);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    try {
-      let u, rel;
-      try {   // junk request lines (//, /%, ...) are the client's mistake: answer 400, not a 500 with a stack trace in the logs
-        u = new URL(req.url, 'http://localhost');
-        if (!u.pathname.startsWith('/api/')) rel = path.normalize(decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname));
-      } catch { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad request'); }
-      if (u.pathname.startsWith('/api/')) { res.setHeader('Cache-Control', 'no-store'); return await handle(req, res, u); }
-      const file = path.join(PUB, rel);
-      if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('Not found'); }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|css|webmanifest)$/.test(rel) ? 'no-cache, must-revalidate' : 'public, max-age=3600' });
-      fs.createReadStream(file).pipe(res);
-    } catch (e) {
-      const unexpected = !e.status || e.status >= 500, id = crypto.randomBytes(3).toString('hex');
-      if (unexpected) notify('server', `server error ${id}: ${req.method} ${req.url.split('?')[0]}\n${e.stack || e}`);
-      res.writeHead(e.status || 500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: e.code || 'server_error', ...(unexpected ? { id } : {}) }));
-    }
-  });
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  panel.addEventListener('focusin', (e) => { if (isMobile() && S.sheet === 'peek' && e.target.matches('input,select')) setSheet('half'); });
+})();
+const planCache = new Map();
+/** Floor-plan images need the auth header (drafts are private), so fetch them and cache an object URL. */
+function planUrl(v, f, ver) {
+  const k = `${v}:${f}:${ver}`; if (planCache.has(k)) return planCache.get(k);
+  planCache.set(k, null);
+  fetch(`/api/venues/${v}/plan/${f}`, { headers: tok ? { Authorization: 'Bearer ' + tok } : {} }).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) { planCache.set(k, URL.createObjectURL(b)); map(); if (window.edRedraw) window.edRedraw(); } });
+  return null;
 }
-module.exports = { createApp };
+const isSuper = () => S.user?.role === 'admin';
+const canMgr = () => !!S.user && (isSuper() || S.user.manages.includes(S.venue));
+const vn = (v) => (S.lang === 'en' ? v.name_en : v.name_ar);
+const t = (k) => (T[S.lang] || T.ar)[k] || k;
+const PN = (i) => D.P[i][S.lang === 'en' ? 0 : 1], lab = (i) => PN(i) + ' · ' + D.floors[D.P[i][2]];
+const ICON = { walk: '🚶', left: '↰', right: '↱', lift: '🛗', esc: '↗' };
+
+async function api(path, method = 'GET', body) {
+  let r;
+  try { r = await fetch('/api/' + path, { method, headers: { 'Content-Type': 'application/json', ...(tok && { Authorization: 'Bearer ' + tok }) }, body: body && JSON.stringify(body) }); } catch { throw new Error('offline'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'server_error');
+  return j;
+}
+/** Signing in/out clears the service worker's cached API data (private data must not outlive the session). */
+function clearApiCache() {
+  const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+  if (!sw) return Promise.resolve();
+  return new Promise((res) => { const ch = new MessageChannel(); ch.port1.onmessage = () => res(); sw.postMessage('clear-api', [ch.port2]); setTimeout(res, 800); });
+}
+/** After the cache was cleared, store the current building again so the app still opens offline. */
+async function warmCache() {
+  const h = tok ? { Authorization: 'Bearer ' + tok } : {};
+  try { await fetch(`/api/venues/${S.venue}/map`, { headers: h }); for (const f of D.plans || []) await fetch(`/api/venues/${S.venue}/plan/${f}`, { headers: h }); } catch { /* offline */ }
+}
+let toastTimer;
+function toast(msg, ms = 3200) { const e = $('toast'); e.textContent = msg; e.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (e.hidden = true), ms); }
+const oops = (e) => { if (e.message === 'unauthorized') openAuth('login'); toast(t('e_' + e.message)); };
+async function load() {
+  try { S.venues = (await api('venues')).venues; } catch { /* keep the previous list */ }
+  try { S.O = (await api('reports?venue=' + S.venue)).reports; } catch { S.O = []; }
+  try { S.stats = canMgr() ? await api('stats?venue=' + S.venue) : null; } catch { S.stats = null; }
+  try { S.fav = S.user ? (await api('favorites?venue=' + S.venue)).favorites : []; } catch { S.fav = []; }
+}
+
+/* ---------- texts, header, tabs ---------- */
+function texts() {
+  document.documentElement.lang = S.lang; document.documentElement.dir = S.lang === 'en' ? 'ltr' : 'rtl'; document.title = t('title');
+  document.querySelectorAll('[data-i]').forEach((e) => (e.textContent = t(e.dataset.i)));
+  document.querySelectorAll('[data-ph]').forEach((e) => (e.placeholder = t(e.dataset.ph)));
+  document.querySelectorAll('[data-al]').forEach((e) => e.setAttribute('aria-label', t(e.dataset.al)));
+  $('lang').textContent = S.lang === 'en' ? 'العربية' : 'EN';
+  $('map').setAttribute('aria-label', t('title'));
+}
+function header() {
+  const u = S.user;
+  $('acct').innerHTML = u ? `<span class="av">${esc(u.name.trim()[0] || '?').toUpperCase()}</span>${esc(u.name)}` : esc(t('signin'));
+  $('who').innerHTML = u ? `<b>${esc(u.name)}</b><small>${esc(u.email)} · ${t(u.role)}</small>` : '';
+  if (!u) $('menu').hidden = true;
+  $('venue').innerHTML = S.venues.map((v) => `<option value="${v.id}">${esc(vn(v))}${v.published ? '' : ' (' + t('draft') + ')'}</option>`).join('');
+  $('venue').value = S.venue; $('venue').hidden = S.venues.length < 2;
+  $('nomap').hidden = D.P.length > 0;
+  $('vbar').hidden = !(u && !u.verified);
+}
+function tabs() {
+  const list = [['route', 'tRoute'], ['reports', 'tReports'], ...(canMgr() ? [['admin', 'tAdmin']] : [])];
+  if (!list.some((x) => x[0] === S.tab)) S.tab = 'route';
+  $('tabs').innerHTML = list.map(([k, l]) => `<button role="tab" aria-selected="${S.tab === k}" aria-controls="t-${k}" class="${S.tab === k ? 'on' : ''}" data-k="${k}">${t(l)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.k; tabs(); if (isMobile() && S.sheet === 'peek') setSheet('half'); if (S.tab === 'admin') adminData(); }));
+  ['route', 'reports', 'admin'].forEach((k) => ($('t-' + k).hidden = S.tab !== k));
+}
+
+/* ---------- route tab ---------- */
+function fill() {
+  const q = $('q').value.trim().toLowerCase(), keep = new Set([S.from, S.to, +$('re').value || 0]);
+  const hay = (i) => `${D.P[i][0]} ${D.P[i][1]} ${D.floors[D.P[i][2]]}`.toLowerCase();   // searches both languages
+  const items = D.P.map((p, i) => i).filter((i) => !q || hay(i).includes(q) || keep.has(i)).sort((a, b) => D.P[a][2] - D.P[b][2]).map((i) => `<option value="${i}">${esc(lab(i))}</option>`).join('');
+  const re = +$('re').value;
+  $('from').innerHTML = items; $('to').innerHTML = items;
+  $('from').value = S.from; $('to').value = S.to;
+  if (!$('re').options.length) $('re').innerHTML = D.P.map((p, i) => i).sort((a, b) => D.P[a][2] - D.P[b][2]).map((i) => `<option value="${i}">${esc(lab(i))}</option>`).join('');
+  else { const keepRe = $('re').value; $('re').innerHTML = D.P.map((p, i) => i).sort((a, b) => D.P[a][2] - D.P[b][2]).map((i) => `<option value="${i}">${esc(lab(i))}</option>`).join(''); $('re').value = keepRe; }
+}
+function favUI() {
+  $('favs').innerHTML = S.fav.map((p) => `<button data-fp="${p}" class="${S.to === p ? 'on' : ''}">★ ${esc(PN(p))}</button>`).join('');
+  $('favs').querySelectorAll('button').forEach((b) => (b.onclick = () => { setSel('to', +b.dataset.fp); }));
+  $('favbtn').textContent = S.fav.includes(S.to) ? '★' : '☆';
+}
+function track(kind, key = '') {   // anonymous counters for building admins; skipped when the browser asks not to be tracked
+  if (navigator.doNotTrack === '1' || !navigator.onLine || !S.venue) return;
+  fetch('/api/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ venue: S.venue, kind, key }), keepalive: true }).catch(() => {});
+}
+const pidOf = (i) => D.P[i][5] || '#' + i;
+const recentKey = () => 'recent:' + S.venue;
+const recentList = () => { try { return JSON.parse(localStorage.getItem(recentKey()) || '[]'); } catch { return []; } };
+function addRecent(i) { try { localStorage.setItem(recentKey(), JSON.stringify([pidOf(i), ...recentList().filter((x) => x !== pidOf(i))].slice(0, 5))); } catch { /* storage full or blocked */ } }
+function recentUI() {
+  const idx = (id) => (id[0] === '#' ? +id.slice(1) : D.P.findIndex((p) => p[5] === id));
+  const l = recentList().map(idx).filter((i) => i >= 0 && i < D.P.length && !S.fav.includes(i)).slice(0, 4);
+  $('recent').innerHTML = l.map((i) => `<button data-rp="${i}">🕘 ${esc(PN(i))}</button>`).join('');
+  $('recent').querySelectorAll('button').forEach((b) => (b.onclick = () => setSel('to', +b.dataset.rp)));
+}
+function placeCard(i) {
+  const p = D.P[i], inf = (p[5] && D.info && D.info[p[5]]) || {}, desc = S.lang === 'en' ? inf.d_en || inf.d_ar : inf.d_ar || inf.d_en;
+  $('pcard').hidden = false;
+  $('pcard').innerHTML = `<div class="pc-head"><div><b>${esc(PN(i))}</b><div class="mu">${t('ty_' + p[4])} · ${esc(D.floors[p[2]])}</div></div><button class="icon" data-pc="close" aria-label="${t('close')}">✕</button></div>${desc ? `<p>${esc(desc)}</p>` : ''}${inf.hours ? `<div class="mu">🕒 ${esc(inf.hours)}</div>` : ''}${inf.phone ? `<div class="mu">📞 <a href="tel:${esc(inf.phone.replace(/[^0-9+]/g, ''))}">${esc(inf.phone)}</a></div>` : ''}<div class="row"><button class="btn sm s" data-pc="from">📍 ${t('fromHere')}</button><button class="btn sm" data-pc="to">🧭 ${t('toHere')}</button><button class="btn sm s" data-pc="fav" aria-label="${t('favLbl')}">${S.fav.includes(i) ? '★' : '☆'}</button></div>`;
+}
+function showPlace(i) {
+  S.pick = i; placeCard(i); track('place_view', pidOf(i));
+  if (S.tab !== 'route') { S.tab = 'route'; tabs(); }
+  if (isMobile()) { if (S.sheet === 'peek') setSheet('half'); document.querySelector('.panel').scrollTo({ top: 0, behavior: 'smooth' }); }
+  const n = D.N[D.P[i][3]]; S.view = D.P[i][2]; floors(); map();   // centre the map on the place (above the sheet on phones)
+  fitBox(n[1] - 40, D.H - n[2] - 40, n[1] + 40, D.H - n[2] + 40, 0);
+}
+async function toggleFav(i) {
+  if (!S.user) return openAuth('login');
+  try { await api(`favorites/${i}?venue=${S.venue}`, S.fav.includes(i) ? 'DELETE' : 'PUT'); await load(); favUI(); recentUI(); if (S.pick === i) placeCard(i); map(); } catch (e) { oops(e); }
+}
+const NEAR = [['🚻', 'nearRestroom', ['wc', 'wca']], ['♿', 'nearAccRestroom', ['wca']], ['🚪', 'nearEntrance', ['ent']], ['🍴', 'nearFood', ['food', 'shop']]];
+function nearUI() {
+  $('near').innerHTML = NEAR.map(([i, k], n) => `<button data-n="${n}">${i} ${t(k)}</button>`).join('');
+  $('near').querySelectorAll('button').forEach((b) => (b.onclick = () => goNearest(+b.dataset.n)));
+}
+function goNearest(n) {
+  if (!D.P.length) return;
+  const types = NEAR[n][2], cand = D.P.map((p, i) => i).filter((i) => types.includes(D.P[i][4]) && i !== S.from);
+  const k = cand.length ? Routing.nearest(D, S.O, D.P[S.from][3], cand.map((i) => D.P[i][3]), $('acc').checked) : -1;
+  if (k < 0) return toast(t('nearNone'));
+  track('nearest', NEAR[n][2][0]);
+  S.to = cand[k]; $('q').value = ''; fill(); favUI(); calc(); toast(`${t('nearestIs')} ${PN(S.to)} · ${D.floors[D.P[S.to][2]]}`);
+}
+function speak() {
+  const synth = window.speechSynthesis; if (!synth) return;
+  if (synth.speaking) { synth.cancel(); return; }
+  const prefix = S.lang === 'en' ? 'en' : 'ar', voices = synth.getVoices(), voice = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
+  if (voices.length && !voice) toast(t('noVoice'));
+  (S.speech || []).forEach((text) => { const u = new SpeechSynthesisUtterance(text); u.lang = voice ? voice.lang : prefix === 'en' ? 'en-US' : 'ar-SA'; if (voice) u.voice = voice; synth.speak(u); });
+}
+function shareUrl() {
+  const v = S.venues.find((x) => x.id === S.venue), u = new URL(location.origin + '/');
+  u.searchParams.set('v', v.slug); if (D.P[S.from][5]) u.searchParams.set('at', D.P[S.from][5]); if (D.P[S.to][5]) u.searchParams.set('to', D.P[S.to][5]); if ($('acc').checked) u.searchParams.set('acc', '1');
+  return u.toString();
+}
+async function share() {
+  track('share', 'link');
+  const url = shareUrl();
+  try { if (navigator.share) await navigator.share({ title: t('title'), url }); else { await navigator.clipboard.writeText(url); toast(t('copied')); } } catch { /* cancelled */ }
+}
+/** Re-run the current route after new reports arrive; true if it changed. */
+function recalc() {
+  const L = S.last; if (!L || !S.route || !S.route.nodes) return false;
+  const r = Routing.route(D, S.O, D.P[L.from][3], D.P[L.to][3], L.acc);
+  if (r && JSON.stringify(r.nodes) === JSON.stringify(S.route.nodes)) return false;
+  if (r) { r.accessible = L.acc; S.route = r; } else S.route = 'none';
+  result(); floors(); map(); return true;
+}
+function result() {
+  const box = $('result'), r = S.route;
+  if (!r) { box.hidden = true; return; }
+  if (r === 'same' || r === 'none') { box.hidden = false; box.className = 'result err'; box.textContent = t(r === 'same' ? 'same' : 'nopath'); return; }
+  const steps = Routing.directions(D, r);
+  const rows = [[ICON.walk, `${t('start')} ${lab(S.from)}`], ...steps.map((x) => x.t === 'walk' ? [ICON.walk, t('walkm').replace('{m}', x.m)] : x.t === 'turn' ? [ICON[x.d], t(x.d)] : [ICON[x.t], t('take').replace('{x}', t(x.t)).replace('{a}', D.floors[x.from]).replace('{b}', D.floors[x.to])]), ['📍', `${t('arrive')} ${lab(S.to)}`]];
+  box.hidden = false; box.className = 'result';
+  box.innerHTML = `<div class="pills"><span class="pill">${r.metres} ${t('m')}</span><span class="pill">~${Math.max(1, Math.round(r.metres / 72))} ${t('min')}</span>${r.accessible ? `<span class="pill o">♿ ${t('accBadge')}</span>` : ''}</div><ol class="steps">${rows.map(([i, x]) => `<li><span class="ic">${i}</span><span>${esc(x)}</span></li>`).join('')}</ol><div class="row2"><button class="btn sm s" id="share">🔗 ${t('share')}</button>${window.speechSynthesis ? `<button class="btn sm s" id="speak">🔊 ${t('speak')}</button>` : ''}</div>`;
+  S.speech = rows.map(([, x]) => x);
+  $('share').onclick = share; if ($('speak')) $('speak').onclick = speak;
+}
+function setSel(which, p) {
+  S[which] = p; S.route = null; $('q').value = ''; fill(); favUI(); result(); floors(); map();
+}
+function calc() {
+  if (!D.P.length) return;
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  if (S.from === S.to) { S.route = 'same'; result(); return; }
+  const r = Routing.route(D, S.O, D.P[S.from][3], D.P[S.to][3], $('acc').checked);
+  if (!r) { S.route = 'none'; result(); floors(); map(); return; }
+  setSheet('half');   // phones: show the steps, map refits above the sheet
+  r.accessible = $('acc').checked; S.route = r; S.last = { from: S.from, to: S.to, acc: r.accessible };
+  track('route', `${pidOf(S.from)}>${pidOf(S.to)}`); if (r.accessible) track('acc', 'on'); addRecent(S.to); recentUI(); S.view = D.N[r.nodes[0]][0];
+  result(); floors(); map(); fitRoute();
+  if (isMobile()) { const pn = document.querySelector('.panel'); pn.scrollTo({ top: Math.max(0, $('result').offsetTop - 64), behavior: 'smooth' }); }   // bring the steps into view
+}
+
+/* ---------- map (pan / zoom) ---------- */
+const svg = $('map'); let vb = { x: 0, y: 0, w: 1, h: 1 };
+let mkQueued = false;
+const setVB = () => {
+  svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); svg.classList.toggle('zoomed', vb.w < D.W * 0.4);
+  if (!mkQueued) { mkQueued = true; requestAnimationFrame(() => { mkQueued = false; markers(); }); }
+};
+function fitBox(x0, y0, x1, y1, pad = 20) {
+  const W = svg.clientWidth || 1, Hh = svg.clientHeight || 1, vis = Math.max(120, Hh - (S.inset || 0));   // map area not covered by the bottom sheet
+  const r = Math.max((x1 - x0 + pad * 2) / W, (y1 - y0 + pad * 2) / vis);
+  vb = { x: (x0 + x1) / 2 - (W * r) / 2, y: (y0 + y1) / 2 - (vis * r) / 2, w: W * r, h: Hh * r }; setVB();
+}
+const fitAll = () => fitBox(0, 0, D.W, D.H, 10);
+function fitRoute() {
+  const pts = S.route && S.route.nodes ? S.route.nodes.map((n) => D.N[n]).filter((n) => n[0] === S.view) : [];
+  if (!pts.length) return fitAll();
+  fitBox(Math.min(...pts.map((p) => p[1])), D.H - Math.max(...pts.map((p) => p[2])), Math.max(...pts.map((p) => p[1])), D.H - Math.min(...pts.map((p) => p[2])), 30);
+}
+function zoomAt(f, cx, cy) {
+  const p = svg.createSVGPoint(); p.x = cx; p.y = cy; const q = p.matrixTransform(svg.getScreenCTM().inverse());
+  const w = Math.min(D.W * 1.3, Math.max(D.W / 14, vb.w / f)), k = w / vb.w;
+  vb = { x: q.x - (q.x - vb.x) * k, y: q.y - (q.y - vb.y) * k, w, h: vb.h * k }; setVB();
+}
+function map() {
+  const seg = (a, b) => `M${a[1]},${D.H - a[2]}L${b[1]},${D.H - b[2]}`;
+  let bg = '', rt = '';
+  D.E.forEach((e) => { const a = D.N[e[0]]; if (e[3] === 0 && a[0] === S.view) bg += seg(a, D.N[e[1]]); });
+  const R = S.route;
+  if (R && R.edges) R.edges.forEach((ei, k) => { const a = D.N[R.nodes[k]], b = D.N[R.nodes[k + 1]]; if (D.E[ei][3] === 0 && a[0] === S.view) rt += seg(a, b); });
+  const planSrc = D.plans && D.plans.includes(S.view) ? planUrl(S.venue, S.view, D.version) : null;
+  const wd = Math.max(D.W, D.H) / 46, ns = D.N.filter((n) => n[0] === S.view), pad = wd * 2.6;   // corridor width follows the map size
+  let slab = '';
+  if (ns.length) { const xs = ns.map((n) => n[1]), ys = ns.map((n) => D.H - n[2]), x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad; slab = `<rect class="slab" x="${x0}" y="${y0}" width="${Math.max(...xs) + pad - x0}" height="${Math.max(...ys) + pad - y0}" rx="${wd * 1.6}"/>`; }
+  let h = slab + (planSrc ? `<image href="${planSrc}" x="0" y="0" width="${D.W}" height="${D.H}" preserveAspectRatio="none" opacity=".85"/>` : '') + `<path class="rm" d="${(D.spaces && D.spaces[S.view]) || ''}"/><path class="cw" style="stroke-width:${wd * 1.25}px" d="${bg}"/><path class="cf" style="stroke-width:${wd}px" d="${bg}"/>`;
+  if (rt) h += `<path class="rtc" d="${rt}"/><path class="rt" d="${rt}"/><path class="rta" d="${rt}"/>`;
+  S.O.filter((o) => o.status === 'active' && D.P[o.place][2] === S.view).forEach((o) => { const n = D.N[D.P[o.place][3]]; h += `<circle class="ob" cx="${n[1]}" cy="${D.H - n[2]}" r="${Routing.RAD[o.type] || 15}"/>`; });
+  h += '<g id="mk"></g>';
+  svg.innerHTML = h; markers();
+}
+/** Markers keep a constant on-screen size, whatever the zoom level. */
+function markers() {
+  const g = $('mk'); if (!g) return;
+  const k = vb.w / (svg.clientWidth || 900); let h = '';
+  D.P.forEach((p, i) => {
+    if (p[2] !== S.view) return;
+    const n = D.N[p[3]], c = i === S.from ? 'a' : i === S.to ? 'b' : S.fav.includes(i) ? 'fv' : '', sel = c === 'a' || c === 'b', sc = 1.7 * k, r = sel ? 16 * sc : 6 * k;
+    const body = sel
+      ? `${c === 'a' ? `<circle class="pulse" r="${10 * k}"/>` : ''}<path class="pin" transform="scale(${sc})" d="M0 0C-1.5-2-7-6.5-7-11.5a7 7 0 1 1 14 0C7-6.5 1.5-2 0 0z"/><text class="ltr" y="${-8.6 * sc}" style="font-size:${8.5 * sc}px">${c.toUpperCase()}</text>`
+      : `<circle r="${r}"/>`;
+    h += `<g class="pm ${p[4]} ${c} ${i === S.pick ? 'pick' : ''}" data-p="${i}" transform="translate(${n[1]},${D.H - n[2]})"><circle class="hit" r="${16 * k}"/>${body}<text class="lb" y="${-(r + 3 * k)}" style="font-size:${11 * k}px;stroke-width:${3 * k}px">${esc(p[S.lang === 'en' ? 0 : 1])}</text></g>`;
+  });
+  g.innerHTML = h;
+}
+function floors() {
+  const used = new Set(S.route && S.route.nodes ? S.route.nodes.map((n) => D.N[n][0]) : []);
+  $('fl').innerHTML = D.floors.map((f, i) => `<button class="${S.view === i ? 'on' : ''} ${used.has(i) ? 'hit' : ''}" data-f="${i}">${esc(f)}</button>`).reverse().join('');
+  $('fl').querySelectorAll('button').forEach((b) => (b.onclick = () => { S.view = +b.dataset.f; floors(); map(); fitRoute(); }));
+}
+(function gestures() {
+  const ptrs = new Map(); let moved = 0, target = null, last = 0;
+  svg.addEventListener('pointerdown', (e) => { ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 1) { moved = 0; target = e.target.closest('[data-p]'); } else target = null; last = pinchDist(); });
+  const pinchDist = () => { const v = [...ptrs.values()]; return v.length === 2 ? Math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1]) : 0; };
+  addEventListener('pointermove', (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    const [px, py] = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 2) { const d = pinchDist(), v = [...ptrs.values()]; if (last) zoomAt(d / last, (v[0][0] + v[1][0]) / 2, (v[0][1] + v[1][1]) / 2); last = d; moved = 99; return; }
+    moved += Math.abs(e.clientX - px) + Math.abs(e.clientY - py);
+    if (moved > 6) { const m = svg.getScreenCTM(); vb.x -= (e.clientX - px) / m.a; vb.y -= (e.clientY - py) / m.d; setVB(); }
+  });
+  const up = (e) => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); if (!ptrs.size && moved <= 6 && target) showPlace(+target.dataset.p); };
+  addEventListener('pointerup', up); addEventListener('pointercancel', (e) => ptrs.delete(e.pointerId));
+  svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+})();
+
+/* ---------- reports tab ---------- */
+function types() {
+  $('types').innerHTML = ['maint', 'elev', 'closed', 'crowd'].map((k) => `<button data-k="${k}" class="${S.rtype === k ? 'on' : ''}">${t(k)}</button>`).join('');
+  $('types').querySelectorAll('button').forEach((b) => (b.onclick = () => { S.rtype = b.dataset.k; types(); }));
+}
+function list() {
+  const adm = S.user?.role === 'admin';
+  $('list').innerHTML = S.O.length ? S.O.map((o) => {
+    const acts = adm ? (o.status === 'pending' ? `<button class="btn sm" data-a="active" data-i="${o.id}">${t('approve')}</button><button class="btn sm d" data-a="rejected" data-i="${o.id}">${t('reject')}</button>` : o.status === 'active' ? `<button class="btn sm s" data-a="resolved" data-i="${o.id}">${t('solved')}</button>` : '') : '';
+    const vote = S.user && !o.mine && !o.voted && ['pending', 'active'].includes(o.status) ? `<button class="btn sm s" data-v="${o.id}">👍 ${t('confirm')}</button>` : '';
+    const exp = o.expires_at && o.status === 'active' ? ' · ' + t('expires').replace('{h}', Math.max(1, Math.ceil((o.expires_at - Date.now()) / 3600e3))) : '';
+    return `<div class="card"><b>${t(o.type)}</b> <span class="badge ${o.status}">${t(o.status)}</span><div class="mu">${t('near')} ${esc(lab(o.place))} · ${esc(o.user)}${exp}</div><div class="row"><span class="badge">👍 ${o.votes}</span>${vote}${acts}</div></div>`;
+  }).join('') : `<p class="mu">${t('none')}</p>`;
+  $('list').querySelectorAll('button').forEach((b) => (b.onclick = async () => {
+    try { if (b.dataset.v) await api('reports/' + b.dataset.v + '/vote', 'POST'); else await api('reports/' + b.dataset.i, 'PATCH', { status: b.dataset.a }); await load(); S.route = null; result(); render(); toast(t('upd')); } catch (e) { oops(e); }
+  }));
+}
+function statsUI() {
+  const st = S.stats; if (!st) { $('statsbody').innerHTML = ''; return; }
+  const n = (o, k) => (o && o[k]) || 0, sum = (o) => Object.values(o).reduce((a, b) => a + b, 0), box = (l, v) => `<div><div class="mu">${l}</div><div class="big">${v}</div></div>`;
+  $('statsbody').innerHTML = `<div class="grid">${st.users ? box(t('totalUsers'), sum(st.users)) : ''}${box(t('totalReports'), sum(st.status))}${['pending', 'active', 'resolved', 'rejected'].map((k) => box(t(k), n(st.status, k))).join('')}</div><h2>${t('topPlaces')}</h2>${st.topPlaces.map((x) => `<div class="card" style="margin-bottom:6px;display:flex;justify-content:space-between"><span>${esc(lab(x.place))}</span><span class="badge">${x.n}</span></div>`).join('') || '—'}`;
+}
+
+/* ---------- auth ---------- */
+function authMode(m) {
+  S.mode = m; const lr = m === 'login' || m === 'register';
+  $('m-login').classList.toggle('on', m === 'login'); $('m-register').classList.toggle('on', m === 'register');
+  document.querySelector('.seg').hidden = !lr;
+  $('termsrow').hidden = m !== 'register';
+  $('termstxt').innerHTML = `${esc(t('iAccept'))} <a href="/terms.html" target="_blank" rel="noopener">${esc(t('terms'))}</a> ${esc(t('and'))} <a href="/privacy.html" target="_blank" rel="noopener">${esc(t('privacy'))}</a>`;
+  $('regf').hidden = m !== 'register'; $('em').hidden = m === 'reset'; $('pw').hidden = m === 'forgot'; $('forgot').hidden = m !== 'login';
+  $('pw').placeholder = t(m === 'reset' ? 'newPw' : 'password'); $('pw').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+  $('guest').textContent = t(lr ? 'guest' : 'back');
+  $('authgo').textContent = t({ login: 'login', register: 'register', forgot: 'sendLink', reset: 'resetBtn' }[m]); $('am').textContent = '';
+}
+function openAuth(m = 'login') { authMode(m); if (!$('authdlg').open) $('authdlg').showModal(); }
+async function enter() {
+  const m = S.mode, say = (k, ok) => { $('am').className = 'note ' + (ok ? 'ok' : 'er'); $('am').textContent = t(k); };
+  try {
+    if (m === 'forgot') { await api('forgot', 'POST', { email: $('em').value }); return say('forgotSent', true); }
+    if (m === 'reset') { await api('reset', 'POST', { token: S.resetToken, password: $('pw').value }); $('pw').value = ''; S.resetToken = ''; authMode('login'); return say('resetOk', true); }
+    const body = { email: $('em').value, password: $('pw').value };
+    if (m === 'register') { body.name = $('nm').value; body.role = $('rl').value; body.accepted = $('terms').checked; if (!body.accepted) return say('e_terms_required', false); }
+    const r = await api(m, 'POST', body);
+    tok = r.token; localStorage.setItem('tok', tok); localStorage.setItem('user', JSON.stringify(r.user)); S.user = r.user; $('pw').value = ''; $('authdlg').close();
+    await clearApiCache(); await warmCache(); await load(); render(); toast(r.verifyRequired ? t('verifySent') : `${t('welcome')} ${r.user.name}`);
+  } catch (e) { say('e_' + e.message, false); }
+}
+
+/* ---------- wiring ---------- */
+function venuesUI() {
+  const box = $('venuebody');
+  if (!isSuper()) { box.innerHTML = ''; return; }
+  box.innerHTML = `<h2>${t('venues')}</h2>${S.venues.map((v) => `<div class="card" style="margin-bottom:8px"><b>${esc(vn(v))}</b> <span class="badge">${v.published ? t('published') : t('draft')}</span><div class="mu">/${esc(v.slug)} · ${v.places} ${t('places')}</div><div class="row"><button class="btn sm s" data-pub="${v.id}">${v.published ? t('unpublish') : t('publish')}</button><input class="field" style="flex:1;min-width:120px;padding:5px 8px" data-ae="${v.id}" placeholder="${t('adminEmail')}"><button class="btn sm" data-aa="${v.id}">${t('addAdmin')}</button></div></div>`).join('')}
+    <div class="card"><b>${t('newVenue')}</b><input id="nvs" class="field" placeholder="slug (a-z 0-9 -)" style="margin-top:6px"><input id="nva" class="field" placeholder="${t('nameAr')}" style="margin-top:6px"><input id="nve" class="field" placeholder="${t('nameEn')}" style="margin-top:6px"><button class="btn" id="nvgo" style="margin-top:8px">${t('create')}</button></div>`;
+  const done = async (msg) => { await load(); render(); adminData(); toast(t(msg)); };
+  box.querySelectorAll('[data-pub]').forEach((b) => (b.onclick = async () => { const v = S.venues.find((x) => x.id === +b.dataset.pub); try { await api('venues/' + v.id, 'PATCH', { published: !v.published }); await done('venueDone'); } catch (e) { oops(e); } }));
+  box.querySelectorAll('[data-aa]').forEach((b) => (b.onclick = async () => { try { await api(`venues/${b.dataset.aa}/admins`, 'POST', { email: box.querySelector(`[data-ae="${b.dataset.aa}"]`).value }); await done('adminAdded'); } catch (e) { oops(e); } }));
+  $('nvgo').onclick = async () => { try { await api('venues', 'POST', { slug: $('nvs').value, name_ar: $('nva').value, name_en: $('nve').value }); await done('venueDone'); } catch (e) { oops(e); } };
+}
+const ROLES = ['student', 'community', 'admin'];
+async function adminData() {
+  $('adminextra').hidden = !canMgr(); if (!canMgr()) return;
+  $('usersbox').hidden = !isSuper();
+  if (isSuper()) {
+    try {
+      const r = await api('users?q=' + encodeURIComponent($('uq').value.trim()));
+      $('userlist').innerHTML = r.users.map((u) => `<div class="card" style="margin-bottom:6px"><b>${esc(u.name)}</b> ${u.blocked ? `<span class="badge active">${t('blocked')}</span>` : ''}<div class="mu">${esc(u.email)} · ${u.reports} ${t('tReports')}</div>${u.id === S.user.id ? '' : `<div class="row"><select class="field" style="flex:1;padding:5px 8px" data-ur="${u.id}">${ROLES.map((x) => `<option value="${x}" ${u.role === x ? 'selected' : ''}>${t(x)}</option>`).join('')}</select><button class="btn sm ${u.blocked ? '' : 'd'}" data-ub="${u.id}" data-state="${u.blocked ? 1 : 0}">${t(u.blocked ? 'unblock' : 'block')}</button></div>`}</div>`).join('') || '—';
+    } catch (e) { oops(e); }
+  }
+  try {
+    const r = await api(`analytics?venue=${S.venue}&days=30`);
+    const nm = (k) => { const i = D.P.findIndex((p) => p[5] === k); return i >= 0 ? PN(i) : k; }, rt = (k) => k.split('>').map(nm).join(' → ');
+    const tr = r.totals.route || 0, ac = r.totals.acc || 0, mx = Math.max(1, ...r.series.map((s) => s.routes));
+    const list = (arr, f) => (arr.length ? arr.map((x) => `<div class="li2" style="padding:3px 0"><span>${esc(f(x.key))}</span><span class="badge">${x.n}</span></div>`).join('') : `<p class="mu">${t('noData')}</p>`);
+    $('analyticsbox').innerHTML = `<div class="stat"><div><span class="mu">${t('anRoutes')}</span><b>${tr}</b></div><div><span class="mu">${t('anAcc')}</span><b>${tr ? Math.round((100 * ac) / tr) : 0}%</b></div><div><span class="mu">${t('anViews')}</span><b>${r.totals.place_view || 0}</b></div><div><span class="mu">${t('anNearest')}</span><b>${r.totals.nearest || 0}</b></div><div><span class="mu">${t('anQr')}</span><b>${r.totals.qr_scan || 0}</b></div></div><div class="bars" role="img" aria-label="${t('anRoutes')}">${r.series.map((s) => `<i style="height:${Math.round((100 * s.routes) / mx)}%" title="${s.day}: ${s.routes}"></i>`).join('')}</div><b>${t('anTopRoutes')}</b>${list(r.top.route, rt)}<b>${t('anTopPlaces')}</b>${list(r.top.place_view, nm)}`;
+  } catch { /* offline or not allowed */ }
+  try {
+    const r = await api(isSuper() ? 'audit?limit=40' : `audit?venue=${S.venue}&limit=40`);
+    $('auditlist').innerHTML = r.entries.map((e) => `<div class="li2" style="padding:4px 0;border-bottom:1px dashed var(--bd)"><span>${esc(e.actor || '—')} · ${t('a_' + e.action)}${e.target ? ' ' + esc(e.target) : ''}${e.detail ? ' (' + esc(t(e.detail)) + ')' : ''}</span><span class="mu">${new Date(e.at).toLocaleString(S.lang === 'en' ? 'en-GB' : 'ar-EG', { dateStyle: 'short', timeStyle: 'short' })}</span></div>`).join('') || `<p class="mu">${t('none')}</p>`;
+  } catch { /* offline or not allowed: leave as is */ }
+}
+let uqTimer;
+$('uq').oninput = () => { clearTimeout(uqTimer); uqTimer = setTimeout(adminData, 300); };
+$('userlist').addEventListener('change', async (e) => { const id = e.target.dataset.ur; if (!id) return; try { await api('users/' + id, 'PATCH', { role: e.target.value }); toast(t('ok')); } catch (x) { oops(x); } adminData(); });
+$('userlist').addEventListener('click', async (e) => { const b = e.target.closest('[data-ub]'); if (!b) return; try { await api('users/' + b.dataset.ub, 'PATCH', { blocked: b.dataset.state !== '1' }); toast(t('ok')); } catch (x) { oops(x); } adminData(); });
+async function loadVenue(id) {
+  const r = await api('venues/' + id + '/map');
+  D = r.map; D.spaces = r.spaces; D.plans = r.plans; D.version = r.version; D.info = r.info || {}; S.pick = null; S.venue = id; localStorage.setItem('venue', id);
+  S.route = null; S.last = null; S.fav = []; S.O = []; S.stats = null; $('q').value = ''; $('re').innerHTML = '';
+  const ent = D.P.findIndex((p) => p[4] === 'ent');   // start at an entrance, head for the top floor
+  S.from = Math.max(0, ent); S.view = D.P.length ? D.P[S.from][2] : 0;
+  S.to = Math.max(0, D.P.findIndex((p, i) => i !== S.from && p[2] === D.floors.length - 1));
+  if (S.to === S.from && D.P.length > 1) S.to = S.from === 0 ? 1 : 0;
+  await load(); render(); if (!S.sheet) setSheet('peek'); fitAll();
+}
+function render() {
+  texts(); header(); tabs(); fill(); favUI(); recentUI(); nearUI(); types(); result(); floors(); map(); list(); statsUI(); venuesUI();
+  if (S.pick != null && D.P[S.pick]) placeCard(S.pick); else $('pcard').hidden = true;
+}
+$('lang').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); S.lang = S.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('lang', S.lang); render(); authMode(S.mode); };
+$('acct').onclick = () => (S.user ? ($('menu').hidden = !$('menu').hidden) : openAuth('login'));
+$('logout').onclick = async () => { tok = ''; localStorage.removeItem('tok'); localStorage.removeItem('user'); S.user = null; $('menu').hidden = true; await clearApiCache(); await warmCache(); await load(); if (!S.venues.some((v) => v.id === S.venue) && S.venues[0]) return loadVenue(S.venues[0].id); render(); };
+$('venue').onchange = async () => { try { await loadVenue(+$('venue').value); } catch (e) { oops(e); } };
+$('forgot').onclick = () => authMode('forgot');
+$('resend').onclick = async () => { try { await api('resend', 'POST'); toast(t('verifySent')); } catch (e) { oops(e); } };
+$('m-login').onclick = () => authMode('login'); $('m-register').onclick = () => authMode('register');
+$('authgo').onclick = enter; $('guest').onclick = () => (S.mode === 'forgot' || S.mode === 'reset' ? authMode('login') : $('authdlg').close());
+$('authdlg').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') enter(); });
+$('go').onclick = calc;
+$('editmap').onclick = async () => { try { await window.openEditor(); } catch (e) { oops(e); } };
+$('from').onchange = () => setSel('from', +$('from').value); $('to').onchange = () => setSel('to', +$('to').value);
+$('swap').onclick = () => { const f = S.from; S.from = S.to; S.to = f; S.route = null; fill(); favUI(); result(); map(); };
+$('acc').onchange = () => { if (S.route) calc(); };
+$('q').oninput = fill;
+$('favbtn').onclick = () => toggleFav(S.to);
+$('pcard').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pc]'); if (!b || S.pick == null) return; const i = S.pick, a = b.dataset.pc;
+  if (a === 'close') { S.pick = null; $('pcard').hidden = true; markers(); }
+  else if (a === 'from') setSel('from', i);
+  else if (a === 'to') { setSel('to', i); calc(); }
+  else if (a === 'fav') toggleFav(i);
+});
+$('rep').onclick = async () => {
+  if (!S.user) return openAuth('login');
+  try { const r = await api('reports', 'POST', { venue: S.venue, place: +$('re').value, type: S.rtype }); toast(t(r.status === 'active' ? 'sentadm' : 'sent')); await load(); render(); } catch (e) { oops(e); }
+};
+$('zi').onclick = () => zoomAt(1.4, svg.clientWidth / 2 + svg.getBoundingClientRect().left, svg.clientHeight / 2 + svg.getBoundingClientRect().top);
+$('zo').onclick = () => zoomAt(1 / 1.4, svg.clientWidth / 2 + svg.getBoundingClientRect().left, svg.clientHeight / 2 + svg.getBoundingClientRect().top);
+$('zr').onclick = fitRoute;
+document.addEventListener('click', (e) => { if (!e.target.closest('#menu,#acct')) $('menu').hidden = true; });
+addEventListener('resize', () => { setSheet(S.sheet || 'peek'); fitRoute(); });
+setInterval(async () => {
+  if (!D || document.hidden || $('authdlg').open || !navigator.onLine) return;
+  await load(); const changed = recalc(); list(); if (!changed) map(); statsUI(); if (changed) toast(t('routeChanged'));
+}, 30000);
+/* ---------- in-app QR scanner: BarcodeDetector where it exists, bundled jsQR everywhere else ---------- */
+let scanStream = null, scanRaf = 0, scanBusy = false, scanLast = 0, scanDet = null, noBD = false, scanCv = null, jsqrP = null;
+const loadJsQR = () => jsqrP || (jsqrP = new Promise((ok, no) => {
+  if (window.jsQR) return ok(window.jsQR);
+  const sc = document.createElement('script'); sc.src = '/js/vendor/jsqr.js'; sc.onload = () => ok(window.jsQR); sc.onerror = () => { jsqrP = null; no(new Error('offline')); }; document.head.append(sc);
+}));
+async function decodeImage(src, w, h) {   // returns the text of the first QR code found, or null
+  if ('BarcodeDetector' in window && !noBD) {
+    try { scanDet = scanDet || new BarcodeDetector({ formats: ['qr_code'] }); const r = await scanDet.detect(src); if (r.length) return r[0].rawValue; return null; } catch { noBD = true; }
+  }
+  scanCv = scanCv || document.createElement('canvas'); scanCv.width = w; scanCv.height = h;
+  const cx = scanCv.getContext('2d', { willReadFrequently: true }); cx.drawImage(src, 0, 0, w, h);
+  const im = cx.getImageData(0, 0, w, h), c = (await loadJsQR())(im.data, w, h, { inversionAttempts: 'attemptBoth' });
+  return c ? c.data : null;
+}
+async function onScanned(text) {   // a code is a link like  /?v=<building>&at=<place>; returns true when it located the person
+  let u; try { u = new URL(text, location.href); } catch { return false; }
+  const pid = u.searchParams.get('at'), slug = u.searchParams.get('v'); if (!pid) return false;
+  const v = S.venues.find((x) => x.slug === slug);
+  if (v && v.id !== S.venue) { try { await loadVenue(v.id); } catch { return false; } }
+  const a = D.P.findIndex((p) => p[5] === pid); if (a < 0) return false;
+  S.from = a; S.view = D.P[a][2]; fill(); favUI(); floors(); map(); track('qr_scan', pid);
+  if (S.route && S.to !== a) calc();   // already following a route: restart it from here
+  toast(`${t('youAreHere')} ${PN(a)} · ${D.floors[D.P[a][2]]}`);
+  return true;
+}
+function stopScan() { cancelAnimationFrame(scanRaf); scanRaf = 0; if (scanStream) scanStream.getTracks().forEach((x) => x.stop()); scanStream = null; $('scanvid').srcObject = null; }
+function scanTick(now) {
+  if (!scanStream) return;
+  scanRaf = requestAnimationFrame(scanTick);
+  const v = $('scanvid');
+  if (scanBusy || now - scanLast < 180 || v.readyState < 2 || !v.videoWidth) return;   // ~5 decodes a second is plenty
+  scanBusy = true; scanLast = now;
+  const w = Math.min(640, v.videoWidth), h = Math.round((w * v.videoHeight) / v.videoWidth);
+  decodeImage(v, w, h).then(async (txt) => {
+    if (!txt || !scanStream) return;
+    if (await onScanned(txt)) { stopScan(); $('scandlg').close(); } else $('scanmsg').textContent = t('scanBad');
+  }).catch(() => {}).finally(() => { scanBusy = false; });
+}
+$('scanbtn').onclick = async () => {
+  $('scanmsg').textContent = ''; $('scandlg').showModal();
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('scanmsg').textContent = t('scanNoCam'); return; }
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    const v = $('scanvid'); v.srcObject = scanStream; await v.play(); $('scanmsg').textContent = t('scanAim'); scanRaf = requestAnimationFrame(scanTick);
+  } catch (e) { stopScan(); $('scanmsg').textContent = t(e && e.name === 'NotAllowedError' ? 'scanDenied' : 'scanNoCam'); }
+};
+$('scanfile').onclick = () => $('scanpic').click();
+$('scanpic').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f), k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
+    const txt = await decodeImage(bmp, Math.round(bmp.width * k), Math.round(bmp.height * k));
+    if (!txt) { $('scanmsg').textContent = t('scanNone'); return; }
+    if (await onScanned(txt)) { stopScan(); $('scandlg').close(); } else $('scanmsg').textContent = t('scanBad');
+  } catch { $('scanmsg').textContent = t('scanNone'); }
+};
+$('scanclose').onclick = () => $('scandlg').close();
+$('scandlg').addEventListener('close', stopScan);
+$('qrbtn').onclick = () => {
+  const v = S.venues.find((x) => x.id === S.venue), ids = D.P.map((p, i) => i).filter((i) => D.P[i][5]);
+  $('qrnote').textContent = (ids.length < D.P.length ? t('qrNeedSave') + ' ' : '') + (/localhost|127\.0\.0\.1/.test(location.hostname) ? t('qrLocal') : '');
+  $('qrgrid').innerHTML = ids.map((i) => `<figure class="qrcard">${QR.svg(`${location.origin}/?v=${encodeURIComponent(v.slug)}&at=${encodeURIComponent(D.P[i][5])}`, { size: 160 })}<figcaption><b>${esc(PN(i))}</b><br>${esc(D.floors[D.P[i][2]])}</figcaption></figure>`).join('');
+  $('qrdlg').showModal();
+};
+$('qrclose').onclick = () => $('qrdlg').close(); $('qrprint').onclick = () => window.print();
+(async () => {
+  if (tok) {
+    try { S.user = (await api('me')).user; localStorage.setItem('user', JSON.stringify(S.user)); }
+    catch (e) {
+      if (e.message === 'offline') { try { S.user = JSON.parse(localStorage.getItem('user')); } catch { S.user = null; } }   // offline: keep the saved sign-in
+      else { tok = ''; localStorage.removeItem('tok'); localStorage.removeItem('user'); }
+    }
+  }
+  D = { floors: [], N: [], E: [], P: [], W: 100, H: 100 };
+  try { S.venues = (await api('venues')).venues; } catch { S.venues = []; }
+  const qs = new URLSearchParams(location.search);
+  const first = S.venues.find((v) => v.slug === qs.get('v')) || S.venues.find((v) => v.id === +localStorage.getItem('venue')) || S.venues[0];
+  if (first) { try { await loadVenue(first.id); } catch (e) { render(); toast(t('e_' + e.message)); } } else { render(); toast(t('nomap')); }
+  if (first && qs.toString()) {   // links from QR codes and "share route": ?v=<building>&at=<start place>&to=<destination>&acc=1
+    const find = (pid) => (pid ? D.P.findIndex((p) => p[5] === pid) : -1), a = find(qs.get('at')), b = find(qs.get('to'));
+    if (a >= 0) { S.from = a; S.view = D.P[a][2]; }
+    if (b >= 0) S.to = b;
+    if (qs.get('acc') === '1') $('acc').checked = true;
+    const nearIdx = { wc: 0, wca: 1, ent: 2, food: 3 }[qs.get('near')];   // app-icon shortcuts: /?near=wc
+    if (nearIdx !== undefined) goNearest(nearIdx);
+    if (a >= 0 || b >= 0) { fill(); favUI(); floors(); map(); if (a >= 0 && b >= 0) calc(); if (a >= 0 && b < 0) track('qr_scan', pidOf(a)); if (a >= 0) toast(`${t('youAreHere')} ${PN(a)} · ${D.floors[D.P[a][2]]}`); }
+    history.replaceState(null, '', location.pathname);
+  }
+  const h = location.hash.match(/^#(verify|reset)=([\w-]+)$/);   // links from emails
+  if (h) {
+    history.replaceState(null, '', location.pathname + location.search);
+    if (h[1] === 'verify') {
+      try { await api('verify', 'POST', { token: h[2] }); toast(t('verifyOk')); if (tok) { S.user = (await api('me')).user; render(); } } catch (e) { toast(t('e_' + e.message)); }
+    } else { S.resetToken = h[2]; openAuth('reset'); }
+  }
+  if (!localStorage.getItem('tour') && !qs.toString() && !h && !tok) $('tourdlg').showModal();   // first visit
+})();
+
+/* ---------- offline / install ---------- */
+const net = () => { $('offline').hidden = navigator.onLine; };
+addEventListener('online', async () => { net(); await load(); recalc(); render(); });   // back online: refresh everything
+addEventListener('offline', net); net();
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (!standalone) $('install').hidden = false; });
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (ios && !standalone) $('install').hidden = false;   // iOS has no install prompt: explain the manual steps
+$('install').onclick = async () => {
+  if (!installEvt) return toast(t('iosInstall'), 8000);
+  installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('install').hidden = true;
+};
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+
+/* ---------- account data, help, backup, keyboard map ---------- */
+async function download(path, fallbackName) {
+  const r = await fetch(path, { headers: { Authorization: 'Bearer ' + tok } });
+  if (!r.ok) throw new Error(r.status === 403 ? 'forbidden' : 'server_error');
+  const a = document.createElement('a'), name = ((r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/) || [])[1] || fallbackName;
+  a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+const dlFail = (e) => oops(e.message === 'Failed to fetch' ? new Error('offline') : e);
+$('exportdata').onclick = () => download('/api/me/export', 'my-data.json').catch(dlFail);
+$('backupbtn').onclick = () => download('/api/backup', 'navigator-backup.db').catch(dlFail);
+$('delacct').onclick = () => { $('menu').hidden = true; $('delpw').value = ''; $('delmsg').textContent = ''; $('deldlg').showModal(); };
+$('delcancel').onclick = () => $('deldlg').close();
+$('delgo').onclick = async () => {
+  try {
+    await api('me', 'DELETE', { password: $('delpw').value }); $('deldlg').close();
+    tok = ''; localStorage.removeItem('tok'); localStorage.removeItem('user'); S.user = null;
+    await clearApiCache(); await warmCache(); await load(); render(); toast(t('deleted'));
+  } catch (e) { $('delmsg').textContent = t('e_' + e.message); }
+};
+$('help').onclick = () => $('tourdlg').showModal();
+$('tourgo').onclick = () => { localStorage.setItem('tour', '1'); $('tourdlg').close(); };
+$('map').addEventListener('keydown', (e) => {   // keyboard access to the map (the place lists above are the other way in)
+  const k = e.key, st = 0.12, r = svg.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  if (k === 'ArrowLeft') vb.x -= vb.w * st; else if (k === 'ArrowRight') vb.x += vb.w * st; else if (k === 'ArrowUp') vb.y -= vb.h * st; else if (k === 'ArrowDown') vb.y += vb.h * st;
+  else if (k === '+' || k === '=') { e.preventDefault(); return zoomAt(1.3, cx, cy); } else if (k === '-' || k === '_') { e.preventDefault(); return zoomAt(1 / 1.3, cx, cy); } else if (k === '0') { e.preventDefault(); return fitRoute(); } else return;
+  e.preventDefault(); setVB();
+});
