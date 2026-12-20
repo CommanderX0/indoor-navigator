@@ -10,7 +10,7 @@ addEventListener('unhandledrejection', (e) => reportError((e.reason && e.reason.
 const $ = (i) => document.getElementById(i);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const T = {
-  ar: { title: 'دليل المبنى', search: 'ابحث عن مكان...', calc: 'ابدأ الاتجاهات', acc: 'مسار لذوي الهمم', accHint: 'بدون سلالم متحركة، بالمصاعد فقط', hint: 'اضغط على نقطتين في الخريطة، أو اسحب وكبّر.',
+  ar: { title: 'درب', search: 'ابحث عن مكان...', calc: 'ابدأ الاتجاهات', acc: 'مسار لذوي الهمم', accHint: 'بدون سلالم متحركة، بالمصاعد فقط', hint: 'اضغط على نقطتين في الخريطة، أو اسحب وكبّر.',
     tRoute: 'المسار', tReports: 'البلاغات', tAdmin: 'الإحصائيات', report: 'بلّغ عن عائق', reports: 'البلاغات الحالية', send: 'أرسل البلاغ', stats: 'إحصائيات',
     login: 'تسجيل الدخول', register: 'حساب جديد', logout: 'تسجيل الخروج', guest: 'تصفح كزائر', yourname: 'اسمك', email: 'البريد الإلكتروني', password: 'كلمة المرور (8 أحرف على الأقل)', hello: 'أهلاً', signin: 'دخول',
     student: 'طالب', community: 'زائر', admin: 'أدمن', maint: 'صيانة', elev: 'مصعد معطل', closed: 'طريق مغلق', crowd: 'ازدحام', pending: 'قيد المراجعة', active: 'نشط', resolved: 'تم الحل', rejected: 'مرفوض',
@@ -19,7 +19,7 @@ const T = {
     start: 'ابدأ من', arrive: 'وصول إلى', lift: 'المصعد', esc: 'السلم المتحرك', take: 'استخدم {x} من {a} إلى {b}',
     sent: 'تم إرسال البلاغ للمراجعة.', sentadm: 'تم تفعيل العائق مباشرة.', upd: 'تم التحديث. أعد حساب المسار.', none: 'لا توجد بلاغات.', totalUsers: 'المستخدمين', totalReports: 'البلاغات', topPlaces: 'أكتر الأماكن بلاغات', welcome: 'أهلاً بيك',
     e_invalid_credentials: 'البريد أو كلمة المرور غير صحيحة.', e_email_taken: 'البريد ده مسجّل بالفعل.', e_invalid_input: 'راجع البيانات المدخلة.', e_duplicate: 'البلاغ ده موجود بالفعل.', e_unauthorized: 'سجّل الدخول الأول.', e_forbidden: 'مش مسموح لك بالعملية دي.', e_not_found: 'غير موجود.', e_server_error: 'حصل خطأ في السيرفر.' },
-  en: { title: 'Indoor Navigator', search: 'Search for a place...', calc: 'Get directions', acc: 'Accessible route', accHint: 'No escalators, lifts only', hint: 'Tap two points on the map, or drag and zoom.',
+  en: { title: 'Darb', search: 'Search for a place...', calc: 'Get directions', acc: 'Accessible route', accHint: 'No escalators, lifts only', hint: 'Tap two points on the map, or drag and zoom.',
     tRoute: 'Route', tReports: 'Reports', tAdmin: 'Statistics', report: 'Report an obstacle', reports: 'Current reports', send: 'Submit report', stats: 'Statistics',
     login: 'Sign in', register: 'Create account', logout: 'Sign out', guest: 'Continue as guest', yourname: 'Your name', email: 'Email', password: 'Password (min 8 characters)', hello: 'Hello', signin: 'Sign in',
     student: 'Student', community: 'Visitor', admin: 'Admin', maint: 'Maintenance', elev: 'Lift out of order', closed: 'Road closed', crowd: 'Crowded', pending: 'Pending', active: 'Active', resolved: 'Resolved', rejected: 'Rejected',
