@@ -284,8 +284,11 @@ function map() {
   const R = S.route;
   if (R && R.edges) R.edges.forEach((ei, k) => { const a = D.N[R.nodes[k]], b = D.N[R.nodes[k + 1]]; if (D.E[ei][3] === 0 && a[0] === S.view) rt += seg(a, b); });
   const planSrc = D.plans && D.plans.includes(S.view) ? planUrl(S.venue, S.view, D.version) : null;
-  let h = (planSrc ? `<image href="${planSrc}" x="0" y="0" width="${D.W}" height="${D.H}" preserveAspectRatio="none" opacity=".85"/>` : '') + `<path class="rm" d="${(D.spaces && D.spaces[S.view]) || ''}"/><path class="bg" d="${bg}"/>`;
-  if (rt) h += `<path class="rtc" d="${rt}"/><path class="rt" d="${rt}"/>`;
+  const wd = Math.max(D.W, D.H) / 46, ns = D.N.filter((n) => n[0] === S.view), pad = wd * 2.6;   // corridor width follows the map size
+  let slab = '';
+  if (ns.length) { const xs = ns.map((n) => n[1]), ys = ns.map((n) => D.H - n[2]), x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad; slab = `<rect class="slab" x="${x0}" y="${y0}" width="${Math.max(...xs) + pad - x0}" height="${Math.max(...ys) + pad - y0}" rx="${wd * 1.6}"/>`; }
+  let h = slab + (planSrc ? `<image href="${planSrc}" x="0" y="0" width="${D.W}" height="${D.H}" preserveAspectRatio="none" opacity=".85"/>` : '') + `<path class="rm" d="${(D.spaces && D.spaces[S.view]) || ''}"/><path class="cw" style="stroke-width:${wd * 1.25}px" d="${bg}"/><path class="cf" style="stroke-width:${wd}px" d="${bg}"/>`;
+  if (rt) h += `<path class="rtc" d="${rt}"/><path class="rt" d="${rt}"/><path class="rta" d="${rt}"/>`;
   S.O.filter((o) => o.status === 'active' && D.P[o.place][2] === S.view).forEach((o) => { const n = D.N[D.P[o.place][3]]; h += `<circle class="ob" cx="${n[1]}" cy="${D.H - n[2]}" r="${Routing.RAD[o.type] || 15}"/>`; });
   h += '<g id="mk"></g>';
   svg.innerHTML = h; markers();
@@ -296,8 +299,11 @@ function markers() {
   const k = vb.w / (svg.clientWidth || 900); let h = '';
   D.P.forEach((p, i) => {
     if (p[2] !== S.view) return;
-    const n = D.N[p[3]], c = i === S.from ? 'a' : i === S.to ? 'b' : S.fav.includes(i) ? 'fv' : '', sel = c === 'a' || c === 'b', r = (sel ? 10 : 6) * k;
-    h += `<g class="pm ${p[4]} ${c} ${i === S.pick ? 'pick' : ''}" data-p="${i}" transform="translate(${n[1]},${D.H - n[2]})"><circle class="hit" r="${16 * k}"/><circle r="${r}"/>${sel ? `<text class="ltr" y="${3.6 * k}" style="font-size:${11 * k}px">${c.toUpperCase()}</text>` : ''}<text class="lb" y="${-(r + 3 * k)}" style="font-size:${11 * k}px;stroke-width:${3 * k}px">${esc(p[S.lang === 'en' ? 0 : 1])}</text></g>`;
+    const n = D.N[p[3]], c = i === S.from ? 'a' : i === S.to ? 'b' : S.fav.includes(i) ? 'fv' : '', sel = c === 'a' || c === 'b', sc = 1.7 * k, r = sel ? 16 * sc : 6 * k;
+    const body = sel
+      ? `${c === 'a' ? `<circle class="pulse" r="${10 * k}"/>` : ''}<path class="pin" transform="scale(${sc})" d="M0 0C-1.5-2-7-6.5-7-11.5a7 7 0 1 1 14 0C7-6.5 1.5-2 0 0z"/><text class="ltr" y="${-8.6 * sc}" style="font-size:${8.5 * sc}px">${c.toUpperCase()}</text>`
+      : `<circle r="${r}"/>`;
+    h += `<g class="pm ${p[4]} ${c} ${i === S.pick ? 'pick' : ''}" data-p="${i}" transform="translate(${n[1]},${D.H - n[2]})"><circle class="hit" r="${16 * k}"/>${body}<text class="lb" y="${-(r + 3 * k)}" style="font-size:${11 * k}px;stroke-width:${3 * k}px">${esc(p[S.lang === 'en' ? 0 : 1])}</text></g>`;
   });
   g.innerHTML = h;
 }
