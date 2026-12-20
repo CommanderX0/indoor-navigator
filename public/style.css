@@ -108,3 +108,20 @@ dialog{border:0;border-radius:18px;padding:0;background:var(--sf);color:var(--tx
 .tour{padding-inline-start:20px;line-height:1.9;margin:4px 0}
 
 #scanvid{width:100%;max-height:50vh;border-radius:12px;background:#000;object-fit:cover}#scanvid:not([srcObject]){min-height:0}
+
+/* realistic map: floor slab, walkable corridors, pins and a modern route line */
+.slab{fill:var(--sf);stroke:var(--bd);stroke-width:2px;vector-effect:non-scaling-stroke;filter:drop-shadow(0 6px 14px rgba(16,48,45,.14))}
+.cw{stroke:var(--bd);fill:none;stroke-linecap:round;stroke-linejoin:round}
+.cf{stroke:var(--sf2);fill:none;stroke-linecap:round;stroke-linejoin:round}
+.rm{fill:var(--pr)!important;fill-opacity:.07!important;stroke:var(--pr)!important;stroke-opacity:.35!important}
+.rtc{stroke:var(--sf)!important;stroke-width:12px!important;stroke-opacity:.95;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
+.rt{stroke:var(--pr)!important;stroke-width:7px!important;stroke-dasharray:none!important;animation:none!important}
+.rta{stroke:#fff;stroke-width:2.2px;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 13;vector-effect:non-scaling-stroke;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-14}}
+.pm circle:not(.hit):not(.pulse){stroke-width:2.5px!important;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+.pm .pin{stroke:#fff;stroke-width:1.2px;vector-effect:non-scaling-stroke;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.pm.a .pin{fill:var(--gr)}.pm.b .pin{fill:var(--rd)}
+.pm.pick .pin{stroke:var(--ac);stroke-width:2.5px}
+.pm .pulse{fill:var(--gr)!important;fill-opacity:.35;stroke:none!important;transform-box:fill-box;transform-origin:center;animation:pulse 1.8s ease-out infinite;pointer-events:none}
+@keyframes pulse{from{transform:scale(.6);opacity:.9}to{transform:scale(2.6);opacity:0}}
+@media(prefers-reduced-motion:reduce){.rta,.pm .pulse{animation:none}}
