@@ -40,6 +40,20 @@ function validatePlans(pl, floors) {
   }
   return pl;
 }
+/** Place details keyed by stable place id. Unknown ids and malformed values are rejected; empty fields are dropped. */
+function validateInfo(info, P) {
+  if (info === undefined) return undefined;
+  if (!info || typeof info !== 'object' || Array.isArray(info)) bad();
+  const pids = new Set(P.map((p) => p[5]).filter(Boolean)), out = {};
+  for (const [pid, v] of Object.entries(info)) {
+    if (!pids.has(pid) || !v || typeof v !== 'object') bad();
+    const o = {};
+    for (const [k, max] of [['d_ar', 300], ['d_en', 300], ['hours', 120]]) { if (v[k] === undefined || v[k] === '') continue; if (typeof v[k] !== 'string' || v[k].length > max) bad(); o[k] = v[k].trim(); }
+    if (v.phone !== undefined && v.phone !== '') { if (typeof v.phone !== 'string' || !/^[0-9+()\- ]{5,20}$/.test(v.phone)) bad(); o.phone = v.phone.trim(); }
+    if (Object.keys(o).length) out[pid] = o;
+  }
+  return out;
+}
 /** Are all places reachable from each other (through walkways, lifts and escalators)? Returns the unreachable place indices. */
 function disconnected(m) {
   const up = m.N.map((_, i) => i), find = (x) => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; };
@@ -50,4 +64,4 @@ function disconnected(m) {
   const main = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
   return m.P.map((p, i) => (find(p[3]) === main ? -1 : i)).filter((i) => i >= 0);
 }
-module.exports = { validateMap, validateSpaces, validatePlans, disconnected, TYPES };
+module.exports = { validateInfo, validateMap, validateSpaces, validatePlans, disconnected, TYPES };

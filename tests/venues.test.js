@@ -17,8 +17,8 @@ async function boot(db = openDb(':memory:')) {
     const r = await fetch(base + '/api/' + p, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }), ...headers }, body: body && JSON.stringify(body) });
     return { status: r.status, body: r.status === 304 ? null : await r.json(), headers: r.headers };
   };
-  const reg = async (email) => (await call('register', 'POST', { name: 'User ' + email, email, password: 'password123', role: 'student', termsAccepted: true })).body;
-  const admin = async () => (await call('login', 'POST', { email: 'admin@darb.local', password: 'Admin@12345' })).body.token;
+  const reg = async (email) => (await call('register', 'POST', { name: 'User ' + email, email, password: 'password123', role: 'student', accepted: true })).body;
+  const admin = async () => (await call('login', 'POST', { email: 'admin@navigator.local', password: 'Admin@12345' })).body.token;
   return { db, server, call, reg, admin };
 }
 const SLUG = { slug: 'hospital', name_ar: 'مستشفى', name_en: 'Hospital' };
@@ -28,7 +28,6 @@ test('a fresh install has the sample venue, and its map is served with caching',
   const v = (await call('venues')).body.venues;
   assert.strictEqual(v.length, 1);
   assert.ok(v[0].published && v[0].places > 0);
-  assert.equal(v[0].slug, 'bibalex-e-pilot');
   const m = await call(`venues/${v[0].id}/map`);
   assert.ok(Array.isArray(m.body.map.P) && m.body.map.P.length === v[0].places && Array.isArray(m.body.spaces));
   const again = await call(`venues/${v[0].id}/map`, 'GET', undefined, undefined, { 'If-None-Match': m.headers.get('etag') });

@@ -2,70 +2,63 @@
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e7c7b">
-<title>Darb | درب</title>
+<title>Indoor Navigator</title>
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="/style.css"></head><body>
+<a class="skip" href="#t-route" data-i="skip"></a>
 <header class="bar">
   <div class="brand"><span class="logo">🧭</span><b data-i="title"></b></div><div class="sp"></div>
   <select class="ghost venue" id="venue" aria-label="venue" hidden></select>
-  <button class="ghost install-btn" id="install" type="button" data-i="install">📲 ثبّت التطبيق</button>
-  <button class="ghost" id="lang">EN</button>
+  <button class="ghost" id="install" hidden data-i="install"></button>
+  <button class="ghost" id="help" data-al="helpLbl">?</button>
+  <button class="ghost" id="lang" data-al="langLbl">EN</button>
   <button class="ghost acct" id="acct"></button>
-  <div id="menu" class="menu" hidden>
-    <div class="who" id="who"></div>
-    <button class="btn s" id="exportData" data-i="exportData"></button>
-    <a class="menu-link" href="/privacy.html" data-i="privacy"></a>
-    <a class="menu-link" href="/terms.html" data-i="terms"></a>
-    <button class="btn d" id="deleteAccount" data-i="deleteAccount"></button>
-    <button class="btn s" id="logout" data-i="logout"></button>
-  </div>
+  <div id="menu" class="menu" hidden><div class="who" id="who"></div><button class="btn s sm" id="exportdata" data-i="exportData"></button><button class="btn s sm" id="delacct" data-i="deleteAccount"></button><button class="btn s" id="logout" data-i="logout"></button><div class="links"><a href="/privacy.html" target="_blank" rel="noopener" data-i="privacy"></a><a href="/terms.html" target="_blank" rel="noopener" data-i="terms"></a></div></div>
 </header>
 <div class="app">
   <aside class="panel">
     <div id="offline" class="banner" hidden data-i="offlineMsg"></div>
-    <p id="pilotNotice" class="banner" hidden role="note" data-i="pilotNotice"></p>
-    <p id="pilotSource" class="pilot-source" hidden><a href="https://www.bibalex.org/Libraries/Presentation/Publications/E%20-%20Plan%20(update%202021).pdf" target="_blank" rel="noopener">المخطط الرسمي للمستوى E / Official E-level source plan</a></p>
     <div id="vbar" class="banner" hidden><span data-i="verifyMsg"></span><button class="btn sm" id="resend" data-i="resend"></button></div>
     <div class="sheethead"><div class="grab" id="grab" role="separator" aria-orientation="horizontal" aria-label="resize panel"><span></span></div><nav class="tabs" id="tabs" role="tablist"></nav></div>
-    <section id="t-route">
+    <section id="t-route" role="tabpanel">
       <p id="nomap" class="banner" hidden data-i="nomap"></p>
-      <input id="q" class="field" data-ph="search" aria-label="search">
-      <div class="pick"><span class="dot a">A</span><select id="from" class="field" aria-label="from"></select></div>
-      <div class="swaprow"><button class="icon" id="swap" aria-label="swap">⇅</button></div>
-      <div class="pick"><span class="dot b">B</span><select id="to" class="field" aria-label="to"></select><button class="icon" id="favbtn" aria-label="favorite">☆</button></div>
+      <div id="pcard" class="card pcard" hidden></div>
+      <input id="q" class="field" data-ph="search" data-al="search">
+      <div class="pick"><span class="dot a">A</span><select id="from" class="field" data-al="fromLbl"></select><button class="icon" id="scanbtn" data-al="scanLbl">📷</button></div>
+      <div class="swaprow"><button class="icon" id="swap" data-al="swapLbl">⇅</button></div>
+      <div class="pick"><span class="dot b">B</span><select id="to" class="field" data-al="toLbl"></select><button class="icon" id="favbtn" data-al="favLbl">☆</button></div>
       <div id="favs" class="chips"></div>
+      <div id="recent" class="chips"></div>
       <div class="mu" data-i="nearest" style="margin-top:2px"></div><div id="near" class="chips"></div>
       <label class="switch"><input type="checkbox" id="acc"><span class="sw"></span><span><b data-i="acc"></b><small data-i="accHint"></small></span></label>
       <button class="btn" id="go" data-i="calc"></button>
-      <div id="result" class="result" hidden></div>
+      <div id="result" class="result" hidden aria-live="polite"></div>
     </section>
-    <section id="t-reports" hidden>
+    <section id="t-reports" role="tabpanel" hidden>
       <h2 data-i="report"></h2>
-      <select id="re" class="field" aria-label="place"></select>
+      <select id="re" class="field" data-al="placeLbl"></select>
       <div id="types" class="chips types"></div>
       <button class="btn" id="rep" data-i="send"></button>
       <p id="rm" class="note" role="status"></p>
       <h2 data-i="reports"></h2><div id="list"></div>
     </section>
-    <section id="t-admin" hidden><button class="btn" id="editmap" data-i="editMap"></button><button class="btn s" id="qrbtn" data-i="qrBtn"></button><h2 data-i="stats"></h2><div id="statsbody"></div><div id="venuebody"></div>
-    <div id="adminextra" hidden><div id="usersbox"><h2 data-i="users"></h2><input id="uq" class="field" data-ph="searchUsers" style="margin-bottom:8px"><div id="userlist"></div></div><h2 data-i="activity"></h2><div id="auditlist"></div></div></section>
-    <nav class="policy-links" aria-label="Legal links"><a href="/privacy.html" data-i="privacy">سياسة الخصوصية</a><a href="/terms.html" data-i="terms">شروط الاستخدام</a><a href="/delete-account.html" data-i="deleteAccount">حذف الحساب</a></nav>
+    <section id="t-admin" role="tabpanel" hidden><button class="btn" id="editmap" data-i="editMap"></button><button class="btn s" id="qrbtn" data-i="qrBtn"></button><h2 data-i="stats"></h2><div id="statsbody"></div><div id="venuebody"></div>
+    <div id="adminextra" hidden><h2 data-i="analytics"></h2><div id="analyticsbox"></div><div id="usersbox"><button class="btn s" id="backupbtn" data-i="backup" style="margin-bottom:8px"></button><h2 data-i="users"></h2><input id="uq" class="field" data-ph="searchUsers" style="margin-bottom:8px"><div id="userlist"></div></div><h2 data-i="activity"></h2><div id="auditlist"></div></div></section>
   </aside>
   <section class="mapwrap">
-    <svg id="map" role="group" tabindex="0" aria-label="خريطة المبنى التفاعلية / Interactive building map" aria-describedby="map-instructions"></svg>
-    <p id="map-instructions" class="sr-only">استخدم Tab للوصول إلى الأماكن، وEnter أو Space لاختيار نقطة البداية أو النهاية. استخدم الأسهم لتحريك الخريطة، و+ و- للتكبير والتصغير، وHome لإعادة ضبط العرض. / Tab to focus places, Enter or Space to select them, arrow keys to pan, + and - to zoom, and Home to reset.</p>
+    <svg id="map" role="application" tabindex="0" aria-describedby="maphint"></svg><span id="maphint" class="vh" data-i="mapKeys"></span>
     <div class="fl" id="fl"></div>
-    <div class="zoom"><button id="zi" aria-label="zoom in">+</button><button id="zo" aria-label="zoom out">−</button><button id="zr" aria-label="reset">⌖</button></div>
+    <div class="zoom"><button id="zi" data-al="zoomIn">+</button><button id="zo" data-al="zoomOut">−</button><button id="zr" data-al="zoomReset">⌖</button></div>
     <div class="hint" data-i="hint"></div>
   </section>
 </div>
 <dialog id="authdlg"><div class="dlg">
   <div class="seg"><button id="m-login" data-i="login"></button><button id="m-register" data-i="register"></button></div>
+  <label class="chk" id="termsrow" hidden><input type="checkbox" id="terms"><span id="termstxt"></span></label>
   <div id="regf"><input id="nm" class="field" data-ph="yourname" autocomplete="name">
-    <select id="rl" class="field"><option value="student" data-i="student"></option><option value="community" data-i="community"></option></select>
-    <label class="legal-check"><input type="checkbox" id="legalConsent"> <span data-i="termsConsentStart">أوافق على</span> <a href="/terms.html" target="_blank" rel="noopener" data-i="terms">شروط الاستخدام</a> <span data-i="termsConsentJoin">وأقر بقراءة</span> <a href="/privacy.html" target="_blank" rel="noopener" data-i="privacy">سياسة الخصوصية</a>.</label></div>
+    <select id="rl" class="field"><option value="student" data-i="student"></option><option value="community" data-i="community"></option></select></div>
   <input id="em" class="field" type="email" data-ph="email" autocomplete="email">
   <input id="pw" class="field" type="password" data-ph="password" autocomplete="current-password">
   <button class="link" id="forgot" data-i="forgot"></button>
@@ -73,20 +66,29 @@
   <button class="btn" id="authgo"></button>
   <button class="btn s" id="guest"></button>
 </div></dialog>
-<dialog id="accountdlg"><div class="dlg">
-  <h2 data-i="deleteTitle"></h2><p class="note" data-i="deleteExplain"></p>
-  <label for="deletePassword" data-i="currentPassword"></label>
-  <input id="deletePassword" class="field" type="password" autocomplete="current-password">
-  <p id="deleteMessage" class="note" role="alert"></p>
-  <button class="btn d" id="confirmDelete" data-i="confirmDelete"></button>
-  <button class="btn s" id="cancelDelete" data-i="cancel"></button>
-</div></dialog>
 <div id="ed" class="ed" hidden>
-  <div class="edbar"><b id="edtitle"></b><span class="sp"></span><button class="btn sm s" id="edundo"></button><button class="btn sm s" id="edcheck"></button><button class="btn sm" id="edsave"></button><button class="btn sm s" id="edclose"></button></div>
+  <div class="edbar"><b id="edtitle"></b><span class="sp"></span><button class="btn sm s" id="edimportbtn"></button><input type="file" id="edimport" accept=".json,application/json" hidden><button class="btn sm s" id="edexport"></button><button class="btn sm s" id="edundo"></button><button class="btn sm s" id="edcheck"></button><button class="btn sm" id="edsave"></button><button class="btn sm s" id="edclose"></button></div>
   <div class="edmain"><div class="edtools" id="edtools"></div>
     <div class="edcanvas"><svg id="edsvg" role="application" aria-label="map editor"></svg><div class="fl" id="edfl"></div><div class="zoom"><button id="edzi" aria-label="zoom in">+</button><button id="edzo" aria-label="zoom out">−</button><button id="edzr" aria-label="reset">⌖</button></div></div>
     <div class="edside" id="edside"></div></div>
 </div>
+<dialog id="deldlg" aria-labelledby="deltitle"><div class="dlg">
+  <b id="deltitle" data-i="deleteAccount"></b><p class="mu" data-i="deleteWarn"></p>
+  <input id="delpw" class="field" type="password" data-ph="password" autocomplete="current-password"><p id="delmsg" class="note er" role="alert"></p>
+  <button class="btn d" id="delgo" data-i="deleteConfirm"></button><button class="btn s" id="delcancel" data-i="cancel"></button>
+</div></dialog>
+<dialog id="scandlg" aria-labelledby="scantitle"><div class="dlg">
+  <b id="scantitle" data-i="scanTitle"></b>
+  <video id="scanvid" playsinline muted aria-hidden="true"></video>
+  <p id="scanmsg" class="mu" role="status" aria-live="polite"></p>
+  <div class="row"><button class="btn s" id="scanfile" data-i="scanPhoto"></button><button class="btn" id="scanclose" data-i="close"></button></div>
+  <input type="file" id="scanpic" accept="image/*" capture="environment" hidden>
+</div></dialog>
+<dialog id="tourdlg" aria-labelledby="tourtitle"><div class="dlg">
+  <b id="tourtitle" data-i="tourTitle"></b>
+  <ol class="tour"><li data-i="tour1"></li><li data-i="tour2"></li><li data-i="tour3"></li></ol>
+  <button class="btn" id="tourgo" data-i="tourGo"></button>
+</div></dialog>
 <dialog id="qrdlg" class="qrdlg"><div class="dlg" style="max-width:none">
   <div class="qrhead"><b data-i="qrTitle"></b><span><button class="btn sm" id="qrprint" data-i="print"></button> <button class="btn sm s" id="qrclose" data-i="close"></button></span></div>
   <p class="mu qrctl" data-i="qrHint"></p><p class="mu qrctl" id="qrnote"></p><div id="qrgrid" class="qrgrid"></div>

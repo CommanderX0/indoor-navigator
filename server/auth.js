@@ -7,10 +7,9 @@ const path = require('node:path');
 function loadSecret() {
   if (process.env.APP_SECRET) return process.env.APP_SECRET;
   if (process.env.NODE_ENV === 'production') throw new Error('APP_SECRET must be set in production');
-  const dir = process.env.DB_FILE ? path.dirname(path.resolve(process.env.DB_FILE)) : path.join(os.homedir(), 'Darb');
+  const dir = process.env.DB_FILE ? path.dirname(path.resolve(process.env.DB_FILE)) : path.join(os.homedir(), 'IndoorNavigator');
   const file = path.join(dir, 'secret.key');
-  try { return fs.readFileSync(file, 'utf8').trim(); } catch { /* try legacy location */ }
-  if (!process.env.DB_FILE) { try { return fs.readFileSync(path.join(os.homedir(), 'IndoorNavigator', 'secret.key'), 'utf8').trim(); } catch { /* first run */ } }
+  try { return fs.readFileSync(file, 'utf8').trim(); } catch { /* first run */ }
   const s = crypto.randomBytes(48).toString('hex');
   try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, s, { mode: 0o600 }); } catch { /* read-only FS: secret lives for this run only */ }
   return s;

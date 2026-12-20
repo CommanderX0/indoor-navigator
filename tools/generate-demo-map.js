@@ -59,9 +59,22 @@ P.forEach((p) => { let id = slug(p[0]); if (seen.has(id)) id += '-' + floors[p[2
 // the first occurrence of a repeated name also gets its floor suffix, so ids are symmetric
 const counts = {}; P.forEach((p) => { counts[p[0]] = (counts[p[0]] || 0) + 1; });
 P.forEach((p) => { if (counts[p[0]] > 1) p[5] = slug(p[0]) + '-' + floors[p[2]].toLowerCase(); });
+// optional place details (shown in the place card): description (ar/en), opening hours, phone
+const INFO = {
+  Library: { d_ar: 'قاعة قراءة هادئة وأجهزة للاستعارة الذاتية.', d_en: 'Quiet reading hall with self-service lending.', hours: 'Sun-Thu 8:00-18:00', phone: '+20 2 5555 0101' },
+  Cafeteria: { d_ar: 'مشروبات ووجبات خفيفة.', d_en: 'Drinks and light meals.', hours: 'Sun-Thu 8:00-17:00' },
+  Administration: { d_ar: 'شؤون إدارية واستفسارات عامة.', d_en: 'Administrative services and general enquiries.', hours: 'Sun-Thu 9:00-15:00', phone: '+20 2 5555 0100' },
+  'Programming lab': { d_ar: '40 جهاز، متاح بالحجز.', d_en: '40 workstations, bookable.', hours: 'Sun-Thu 9:00-17:00' },
+  "Dean's office": { d_ar: 'المواعيد بالحجز المسبق.', d_en: 'By appointment.', phone: '+20 2 5555 0111' },
+  'Student affairs': { d_ar: 'الأوراق والشهادات والاستفسارات.', d_en: 'Certificates, paperwork and questions.', hours: 'Sun-Thu 9:00-14:00' },
+  'Roof terrace': { d_ar: 'مساحة مفتوحة للاستراحة.', d_en: 'Open-air break area.', hours: 'Daily 8:00-16:00' },
+};
+const info = {};
+P.forEach((p) => { if (INFO[p[0]]) info[p[5]] = INFO[p[0]]; });
 const map = validateMap({ floors, N, E, P, W, H });
 if (disconnected(map).length) throw new Error('demo map is not fully connected');
 const dir = path.join(__dirname, '..', 'public', 'data');
 fs.writeFileSync(path.join(dir, 'map.json'), JSON.stringify(map));
 fs.writeFileSync(path.join(dir, 'spaces.json'), JSON.stringify(spaces));
+fs.writeFileSync(path.join(dir, 'info.json'), JSON.stringify(info));
 console.log(`demo map: ${map.floors.length} floors, ${map.N.length} points, ${map.E.length} walkways, ${map.P.length} places`);

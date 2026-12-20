@@ -2,6 +2,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const os = require('node:os');
 const auth = require('./auth');
 const { createLimiter } = require('./limiter');
 const mailers = require('./mailer');
@@ -16,6 +17,16 @@ const PUB = path.join(__dirname, '..', 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const notifyAt = new Map();
+/** Log an error and, if ERROR_WEBHOOK_URL is set (Slack/Discord-compatible), tell the maintainers (at most once a minute per kind). */
+function notify(kind, text) {
+  console.error(text);
+  const hook = process.env.ERROR_WEBHOOK_URL, now = Date.now();
+  if (!hook || now - (notifyAt.get(kind) || 0) < 60e3) return;
+  notifyAt.set(kind, now);
+  fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: `[Indoor Navigator] ${text}`.slice(0, 1500), content: `[Indoor Navigator] ${text}`.slice(0, 1500) }), signal: AbortSignal.timeout(3000) }).catch(() => {});
+}
+const EVENT_KINDS = ['route', 'acc', 'place_view', 'nearest', 'qr_scan', 'share'];
 const fail = (status, code) => { throw Object.assign(new Error(code), { status, code }); };
 
 function readBody(req, limit = 1e5) {
@@ -35,7 +46,6 @@ function createApp(db, opts = {}) {
   const real = opts.mailer ?? mailers.fromEnv();
   const mail = real || (process.env.NODE_ENV !== 'production' ? mailers.consoleMailer : null);
   const requireVerified = opts.requireVerified ?? !!real;
-  const createBackup = opts.backup || null;
   const baseUrl = (opts.baseUrl || process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, '');
   const R = { loginEmail: 5, loginIp: 30, registerIp: 10, mailIp: 10, mailEmail: 3, ...opts.rate };
   const limiter = createLimiter();
@@ -98,33 +108,22 @@ function createApp(db, opts = {}) {
     const needUser = () => { if (!me) fail(401, 'unauthorized'); };
     const needVerified = () => { needUser(); if (requireVerified && !me.verified && me.role !== 'admin') fail(403, 'email_not_verified'); };
 
-    if (method === 'GET' && p === '/api/health') { db.prepare('SELECT 1').get(); return send(200, { ok: true, demoMode: process.env.DEMO_MODE === '1' }); }
-    if (method === 'GET' && p === '/api/ops/backup') {
-      const expected = process.env.BACKUP_JOB_TOKEN || '', supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-      const a = Buffer.from(expected), b = Buffer.from(supplied);
-      if (!expected || a.length !== b.length || !crypto.timingSafeEqual(a, b)) fail(401, 'unauthorized');
-      if (!createBackup) fail(503, 'backup_unavailable');
-      const file = createBackup();
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename=\"${path.basename(file)}\"`, 'Cache-Control': 'no-store' });
-      return fs.createReadStream(file).pipe(res);
-    }
+    if (method === 'GET' && p === '/api/health') { db.prepare('SELECT 1').get(); return send(200, { ok: true }); }
 
     if (method === 'POST' && p === '/api/register') {
-      if (process.env.DEMO_MODE === '1') fail(403, 'demo_mode');
       if (!limiter.hit('reg:' + ip, R.registerIp, HOUR)) fail(429, 'too_many_requests');
       const name = str(body.name, 2, 60), email = str(body.email, 5, 120).toLowerCase(), pw = str(body.password, 8, 100);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !['student', 'community'].includes(body.role)) fail(400, 'invalid_input');
+      if (body.accepted !== true) fail(400, 'terms_required');   // consent to the terms and privacy policy is explicit
       if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) fail(409, 'email_taken');
       const { salt, hash } = auth.hashPassword(pw);
-      if (body.termsAccepted !== true) fail(400, 'terms_required');
       const verified = requireVerified ? 0 : 1;
-      const id = Number(db.prepare('INSERT INTO users(name,email,salt,hash,role,verified,terms_accepted_at) VALUES(?,?,?,?,?,?,?)').run(name, email, salt, hash, body.role, verified, Date.now()).lastInsertRowid);
+      const id = Number(db.prepare('INSERT INTO users(name,email,salt,hash,role,verified,terms_at) VALUES(?,?,?,?,?,?,?)').run(name, email, salt, hash, body.role, verified, Date.now()).lastInsertRowid);
       const user = publicUser({ id, name, email, role: body.role, verified });
       if (requireVerified) await sendLink(user, 'verify');
       return send(201, { token: auth.sign({ id, tv: 0 }), user, verifyRequired: requireVerified });
     }
     if (method === 'POST' && p === '/api/login') {
-      if (process.env.DEMO_MODE === '1') fail(403, 'demo_mode');
       const email = String(body.email || '').toLowerCase().trim(), ek = 'login:' + email, ik = 'loginip:' + ip;
       if (limiter.count(ek, WINDOW) >= R.loginEmail || limiter.count(ik, WINDOW) >= R.loginIp) fail(429, 'too_many_requests');
       const row = db.prepare('SELECT * FROM users WHERE email=?').get(email);
@@ -141,36 +140,74 @@ function createApp(db, opts = {}) {
       return send(200, { user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(me.id)) });
     }
 
-    // ----- account data portability and deletion (password re-confirmation required)
-    if (method === 'GET' && p === '/api/account/export') {
+    // ----- your data: export and delete
+    if (method === 'GET' && p === '/api/me/export') {
       needUser();
-      const user = db.prepare('SELECT id,name,email,role,verified,terms_accepted_at FROM users WHERE id=?').get(me.id);
-      const reports = db.prepare('SELECT id,venue_id,place,type,status,created_at,expires_at FROM reports WHERE user_id=? ORDER BY id').all(me.id);
-      const votes = db.prepare('SELECT report_id FROM votes WHERE user_id=? ORDER BY report_id').all(me.id).map((r) => r.report_id);
-      const favorites = db.prepare('SELECT venue_id,place FROM favorites WHERE user_id=? ORDER BY venue_id,place').all(me.id);
-      const manages = db.prepare('SELECT venue_id FROM venue_admins WHERE user_id=? ORDER BY venue_id').all(me.id).map((r) => r.venue_id);
-      const email = db.prepare('SELECT lower(email) AS email FROM users WHERE id=?').get(me.id).email;
-      const audit = db.prepare("SELECT at,action,venue_id,target,detail FROM audit WHERE actor_id=? OR lower(COALESCE(target,''))=? OR instr(lower(COALESCE(detail,'')),?)>0 ORDER BY at").all(me.id, email, email);
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="darb-my-data.json"', 'Cache-Control': 'no-store' });
-      return res.end(JSON.stringify({ exportedAt: new Date().toISOString(), account: user, reports, votes, favorites, managedVenues: manages, administrativeActivity: audit }, null, 2));
+      const user = db.prepare('SELECT id,name,email,role,verified,terms_at FROM users WHERE id=?').get(me.id);
+      const out = {
+        exported_at: new Date().toISOString(), user: { ...user, verified: !!user.verified, terms_accepted_at: user.terms_at ? new Date(user.terms_at).toISOString() : null, terms_at: undefined },
+        favorites: db.prepare('SELECT v.slug AS venue, f.place FROM favorites f JOIN venues v ON v.id=f.venue_id WHERE f.user_id=?').all(me.id),
+        reports: db.prepare('SELECT v.slug AS venue, r.place, r.type, r.status, r.created_at FROM reports r JOIN venues v ON v.id=r.venue_id WHERE r.user_id=? ORDER BY r.id').all(me.id).map((r) => ({ ...r, created_at: new Date(r.created_at).toISOString() })),
+        confirmations_given: db.prepare('SELECT COUNT(*) AS n FROM votes WHERE user_id=?').get(me.id).n,
+        manages: managesOf(me.id),
+      };
+      res.setHeader('Content-Disposition', 'attachment; filename="my-data.json"');
+      return send(200, out);
     }
-    if (method === 'POST' && p === '/api/account/delete') {
+    if (method === 'DELETE' && p === '/api/me') {
       needUser();
-      const row = db.prepare('SELECT id,email,salt,hash,role FROM users WHERE id=?').get(me.id);
-      if (!row || !auth.checkPassword(String(body.password || ''), row.salt, row.hash)) fail(401, 'invalid_credentials');
+      const row = db.prepare('SELECT * FROM users WHERE id=?').get(me.id);
+      if (!auth.checkPassword(String(body.password || ''), row.salt, row.hash)) fail(401, 'invalid_credentials');
       if (row.role === 'admin' && db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin' AND blocked=0 AND id<>?").get(me.id).n === 0) fail(400, 'last_admin');
+      let ghost = db.prepare("SELECT id FROM users WHERE email='deleted@invalid'").get();
+      if (!ghost) { const g = auth.hashPassword(crypto.randomBytes(16).toString('hex')); ghost = { id: Number(db.prepare("INSERT INTO users(name,email,salt,hash,role,verified,blocked) VALUES('Deleted user / مستخدم محذوف','deleted@invalid',?,?,'community',1,1)").run(g.salt, g.hash).lastInsertRowid) }; }
       db.exec('BEGIN');
       try {
-        db.prepare('DELETE FROM votes WHERE user_id=? OR report_id IN (SELECT id FROM reports WHERE user_id=?)').run(me.id, me.id);
-        db.prepare('DELETE FROM reports WHERE user_id=?').run(me.id);
-        db.prepare('DELETE FROM favorites WHERE user_id=?').run(me.id);
-        db.prepare('DELETE FROM venue_admins WHERE user_id=?').run(me.id);
-        db.prepare('DELETE FROM email_tokens WHERE user_id=?').run(me.id);
-        db.prepare("DELETE FROM audit WHERE actor_id=? OR lower(COALESCE(target,''))=? OR instr(lower(COALESCE(detail,'')),?)>0").run(me.id, row.email.toLowerCase(), row.email.toLowerCase());
+        db.prepare('UPDATE reports SET user_id=? WHERE user_id=?').run(ghost.id, me.id);          // community safety info stays, without the author
+        for (const t of ['votes', 'favorites', 'venue_admins', 'email_tokens']) db.prepare(`DELETE FROM ${t} WHERE user_id=?`).run(me.id);
+        db.prepare('UPDATE audit SET actor_id=NULL WHERE actor_id=?').run(me.id);
         db.prepare('DELETE FROM users WHERE id=?').run(me.id);
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
       return send(200, { ok: true });
+    }
+
+    // ----- anonymous usage counters (for building admins) and client error reports
+    if (method === 'POST' && p === '/api/event') {
+      if (!limiter.hit('ev:' + ip, 240, HOUR)) fail(429, 'too_many_requests');
+      const vr = venueRow(null, body.venue);
+      if (!EVENT_KINDS.includes(body.kind) || !/^[a-z0-9#>|:_-]{0,60}$/.test(String(body.key ?? ''))) fail(400, 'invalid_input');
+      db.prepare('INSERT INTO events(venue_id,day,kind,key,n) VALUES(?,?,?,?,1) ON CONFLICT(venue_id,day,kind,key) DO UPDATE SET n=n+1').run(vr.id, new Date().toISOString().slice(0, 10), body.kind, String(body.key ?? ''));
+      res.writeHead(204); return res.end();
+    }
+    if (method === 'POST' && p === '/api/client-error') {
+      if (!limiter.hit('cerr:' + ip, 20, HOUR)) fail(429, 'too_many_requests');
+      const s = (v, n) => String(v ?? '').slice(0, n);
+      notify('client', `client error: ${s(body.message, 300)} @ ${s(body.source, 200)}${body.stack ? '\n' + s(body.stack, 600) : ''}`);
+      res.writeHead(204); return res.end();
+    }
+    if (method === 'GET' && p === '/api/analytics') {
+      needUser();
+      const vr = venueRow(me, u.searchParams.get('venue') ?? undefined);
+      if (!isMgr(me, vr.id)) fail(403, 'forbidden');
+      const days = Math.min(90, Math.max(1, Number(u.searchParams.get('days')) || 30)), since = new Date(Date.now() - (days - 1) * 864e5).toISOString().slice(0, 10);
+      const rows = db.prepare('SELECT day,kind,key,SUM(n) AS n FROM events WHERE venue_id=? AND day>=? GROUP BY day,kind,key').all(vr.id, since);
+      const totals = {}, tops = {}, series = {};
+      for (const r of rows) {
+        totals[r.kind] = (totals[r.kind] || 0) + r.n;
+        (tops[r.kind] ||= {})[r.key] = ((tops[r.kind] || {})[r.key] || 0) + r.n;
+        (series[r.day] ||= { day: r.day, routes: 0, views: 0 }); if (r.kind === 'route') series[r.day].routes += r.n; if (r.kind === 'place_view') series[r.day].views += r.n;
+      }
+      const top = Object.fromEntries(['route', 'place_view', 'nearest', 'qr_scan'].map((k) => [k, Object.entries(tops[k] || {}).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([key, n]) => ({ key, n }))]));
+      return send(200, { days, totals, top, series: Object.values(series).sort((a, b) => a.day.localeCompare(b.day)) });
+    }
+    if (method === 'GET' && p === '/api/backup') {
+      needUser(); if (me.role !== 'admin') fail(403, 'forbidden');
+      const tmp = path.join(os.tmpdir(), `nav-backup-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.db`);
+      db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+      log(me, 'backup_download');
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="navigator-${new Date().toISOString().slice(0, 10)}.db"` });
+      const rs = fs.createReadStream(tmp); rs.on('close', () => fs.rm(tmp, () => {})); return rs.pipe(res);
     }
 
     // ----- email verification, password reset, password change
@@ -295,7 +332,8 @@ function createApp(db, opts = {}) {
       const row = db.prepare('SELECT map, spaces, plans FROM venues WHERE id=?').get(vr.id);
       const floorsWithPlan = Object.keys(row.plans ? JSON.parse(row.plans) : {}).map(Number);
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(`{"map":${row.map},"spaces":${row.spaces || 'null'},"plans":${JSON.stringify(floorsWithPlan)},"version":${vr.version}}`);
+      const info = Object.fromEntries(db.prepare('SELECT pid,desc_ar,desc_en,hours,phone FROM place_info WHERE venue_id=?').all(vr.id).map((r) => [r.pid, { d_ar: r.desc_ar || undefined, d_en: r.desc_en || undefined, hours: r.hours || undefined, phone: r.phone || undefined }]));
+      return res.end(`{"map":${row.map},"spaces":${row.spaces || 'null'},"plans":${JSON.stringify(floorsWithPlan)},"version":${vr.version},"info":${JSON.stringify(info)}}`);
     }
     if (method === 'GET' && vm && vm[2] === 'plan') {
       const vr = venueRow(me, vm[1]), f = String(Number(vm[3] ?? 0));
@@ -310,6 +348,7 @@ function createApp(db, opts = {}) {
       let plans = stored ? JSON.parse(stored) : {};
       for (const [k, v] of Object.entries(incoming)) { if (v === null) delete plans[k]; else plans[k] = v; }
       plans = Object.fromEntries(Object.entries(plans).filter(([k]) => Number(k) < F));
+      const info = mapcheck.validateInfo(body.info, map.P);
       const count = map.P.length;
       const remap = body.remap;
       if (remap !== undefined && (!remap || typeof remap !== 'object' || Array.isArray(remap) || !Object.entries(remap).every(([k, v]) => /^\d+$/.test(k) && (v === null || (Number.isInteger(v) && v >= 0 && v < count))))) fail(400, 'invalid_map');
@@ -324,6 +363,9 @@ function createApp(db, opts = {}) {
         const favs = db.prepare('SELECT user_id,place FROM favorites WHERE venue_id=?').all(vr.id);
         db.prepare('DELETE FROM favorites WHERE venue_id=?').run(vr.id);
         favs.forEach((f) => { const np = target(f.place); if (np !== null) db.prepare('INSERT OR IGNORE INTO favorites(user_id,venue_id,place) VALUES(?,?,?)').run(f.user_id, vr.id, np); });
+        const keep = map.P.map((p) => p[5]).filter(Boolean);   // details follow their place id; removed places lose theirs
+        db.prepare(`DELETE FROM place_info WHERE venue_id=? ${info !== undefined ? '' : `AND pid NOT IN (${keep.map(() => '?').join(',') || "''"})`}`).run(vr.id, ...(info !== undefined ? [] : keep));
+        if (info !== undefined) for (const [pid, i] of Object.entries(info)) db.prepare('INSERT INTO place_info(venue_id,pid,desc_ar,desc_en,hours,phone) VALUES(?,?,?,?,?,?)').run(vr.id, pid, i.d_ar || null, i.d_en || null, i.hours || null, i.phone || null);
         const ok = count > 0 && mapcheck.disconnected(map).length === 0;
         db.prepare('UPDATE venues SET map=?, spaces=?, plans=?, places=?, version=version+1, published=CASE WHEN ? THEN published ELSE 0 END WHERE id=?')
           .run(JSON.stringify(map), spaces ? JSON.stringify(spaces) : null, Object.keys(plans).length ? JSON.stringify(plans) : null, count, ok ? 1 : 0, vr.id);
@@ -427,22 +469,21 @@ function createApp(db, opts = {}) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     try {
-      const u = new URL(req.url, 'http://localhost');
+      let u, rel;
+      try {   // junk request lines (//, /%, ...) are the client's mistake: answer 400, not a 500 with a stack trace in the logs
+        u = new URL(req.url, 'http://localhost');
+        if (!u.pathname.startsWith('/api/')) rel = path.normalize(decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname));
+      } catch { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad request'); }
       if (u.pathname.startsWith('/api/')) { res.setHeader('Cache-Control', 'no-store'); return await handle(req, res, u); }
-      const rel = path.normalize(decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname));
       const file = path.join(PUB, rel);
       if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('Not found'); }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', ...(rel === path.sep + 'sw.js' ? { 'Cache-Control': 'no-cache' } : {}) });
       fs.createReadStream(file).pipe(res);
     } catch (e) {
-      const status = e.status || 500;
-      if (status >= 500) {
-        const record = { level: 'error', app: 'darb', status, code: e.code || 'server_error', path: (() => { try { return new URL(req.url, 'http://localhost').pathname; } catch { return '/'; } })(), at: new Date().toISOString() };
-        console.error(JSON.stringify(record));
-        if (process.env.ERROR_WEBHOOK_URL) fetch(process.env.ERROR_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: `[Darb] ${record.status} ${record.code} at ${record.path} (${record.at})` }), signal: AbortSignal.timeout(4000) }).catch(() => {});
-      }
-      res.writeHead(status, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: e.code || 'server_error' }));
+      const unexpected = !e.status || e.status >= 500, id = crypto.randomBytes(3).toString('hex');
+      if (unexpected) notify('server', `server error ${id}: ${req.method} ${req.url.split('?')[0]}\n${e.stack || e}`);
+      res.writeHead(e.status || 500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: e.code || 'server_error', ...(unexpected ? { id } : {}) }));
     }
   });
 }

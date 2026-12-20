@@ -21,7 +21,7 @@ async function boot(opts = {}) {
   const tokenFrom = (i = sent.length - 1) => sent[i].text.match(/#(?:verify|reset)=([\w-]+)/)[1];
   return { db, sent, server, base, call, tokenFrom };
 }
-const user = (email) => ({ name: 'Some User', email, password: 'password123', role: 'student', termsAccepted: true });
+const user = (email) => ({ name: 'Some User', email, password: 'password123', role: 'student', accepted: true });
 
 test('login is locked after repeated failures, then recovers on success path', async () => {
   const { call, server } = await boot();
@@ -130,25 +130,10 @@ test('first-run admin gets a random password unless ADMIN_PASSWORD is set', () =
   assert.ok(!out.includes('Admin@12345'));
 });
 
-
-test('protected backup endpoint streams a SQLite snapshot only with its job token', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'darb-remote-backup-'));
-  const file = path.join(dir, 'darb.db'), db = openDb(file);
-  const oldToken = process.env.BACKUP_JOB_TOKEN;
-  process.env.BACKUP_JOB_TOKEN = 'long-test-backup-token-123456';
-  const server = createApp(db, { backup: () => openDb.backup(db, file) });
-  await new Promise((resolve) => server.listen(0, resolve));
-  const url = `http://localhost:${server.address().port}/api/ops/backup`;
-  try {
-    assert.strictEqual((await fetch(url)).status, 401);
-    assert.strictEqual((await fetch(url, { headers: { Authorization: 'Bearer wrong' } })).status, 401);
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${process.env.BACKUP_JOB_TOKEN}` } });
-    assert.strictEqual(response.status, 200);
-    assert.match(response.headers.get('content-disposition'), /darb-.*\.db/);
-    assert.ok((await response.arrayBuffer()).byteLength > 0);
-  } finally {
-    server.close(); db.close();
-    if (oldToken === undefined) delete process.env.BACKUP_JOB_TOKEN; else process.env.BACKUP_JOB_TOKEN = oldToken;
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+test('malformed request paths get 400, never a 500 or a crash', async () => {
+  const { server, base } = await boot(); const net = require('node:net'), port = new URL(base).port;
+  const raw = (line) => new Promise((ok) => { const c = net.connect(port, 'localhost', () => c.write(`GET ${line} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)); let d = ''; c.on('data', (b) => (d += b)); c.on('close', () => ok(+d.split(' ')[1])); });
+  for (const p of ['//', '/%', '/%E0%A4%A', '//evil.com/x']) assert.strictEqual(await raw(p), p === '//evil.com/x' ? 404 : 400, p);
+  assert.strictEqual((await fetch(base + '/api/health')).status, 200);   // and the server is still alive
+  server.close();
 });

@@ -17,8 +17,8 @@ async function boot() {
     const ct = r.headers.get('content-type') || '';
     return { status: r.status, body: ct.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer()), headers: r.headers };
   };
-  const admin = async () => (await call('login', 'POST', { email: 'admin@darb.local', password: 'Admin@12345' })).body.token;
-  const reg = async (e) => (await call('register', 'POST', { name: 'User ' + e, email: e, password: 'password123', role: 'student', termsAccepted: true })).body;
+  const admin = async () => (await call('login', 'POST', { email: 'admin@navigator.local', password: 'Admin@12345' })).body.token;
+  const reg = async (e) => (await call('register', 'POST', { name: 'User ' + e, email: e, password: 'password123', role: 'student', accepted: true })).body;
   return { db, server, call, admin, reg };
 }
 // two floors: a corridor with 2 places on F1, a lift to F2 with 1 place

@@ -1,18 +1,14 @@
 {
-  "name": "darb-indoor-navigation",
+  "name": "indoor-navigator",
   "version": "1.0.0",
-  "description": "Darb (درب) — accessible indoor navigation for multi-floor buildings",
+  "description": "Indoor navigation web app with accessibility-aware routing and obstacle reports",
   "scripts": {
     "start": "node server/index.js",
     "test": "node --test tests/*.test.js",
-    "test:ui": "node tests/browser.e2e.cjs",
-    "import:bibalex": "node tools/import-bibalex-pilot.js"
+    "test:e2e": "python tests/e2e/ui_test.py"
   },
   "engines": {
     "node": ">=22.13"
   },
-  "license": "MIT",
-  "devDependencies": {
-    "playwright": "1.56.1"
-  }
+  "license": "MIT"
 }

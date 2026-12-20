@@ -1,14 +1,14 @@
 /* Map editor for building managers: draw walkways, places, lifts and rooms on top of an optional floor-plan image. */
 (() => {
 const ET = {
-  ar: { wca: 'دورة مياه لذوي الهمم', food: 'أكل وشرب', title: 'محرر الخريطة', save: 'حفظ', check: 'فحص', undo: 'تراجع', close: 'إغلاق', saved: 'تم حفظ الخريطة ✓', unsaved: 'فيه تعديلات لم تُحفظ. تقفل بدون حفظ؟', unpub: 'اتخفى المبنى لأن الخريطة ناقصة أو مش متصلة.',
+  ar: { details: 'تفاصيل المكان', descAr: 'الوصف بالعربي', descEn: 'الوصف بالإنجليزي', hours: 'مواعيد العمل', phone: 'الهاتف', exportMap: 'تصدير', importMap: 'استيراد', importAsk: 'الاستيراد هيستبدل الخريطة الحالية (تقدر تتراجع بـ Ctrl+Z وماتتحفظش إلا لما تضغط حفظ). نكمل؟', importBad: 'الملف ده مش خريطة صالحة.', imported: 'تم الاستيراد. راجع الخريطة ثم احفظ.', wca: 'دورة مياه لذوي الهمم', food: 'أكل وشرب', title: 'محرر الخريطة', save: 'حفظ', check: 'فحص', undo: 'تراجع', close: 'إغلاق', saved: 'تم حفظ الخريطة ✓', unsaved: 'فيه تعديلات لم تُحفظ. تقفل بدون حفظ؟', unpub: 'اتخفى المبنى لأن الخريطة ناقصة أو مش متصلة.',
     path: 'رسم ممرات', place: 'إضافة مكان', conn: 'مصعد / سلم متحرك', room: 'رسم غرفة', select: 'تحديد وتعديل',
     hPath: 'اضغط لإضافة نقاط الممر. اضغط على نقطة موجودة للوصل بها. Esc لإنهاء الخط.', hPlace: 'اضغط على الخريطة لتحديد المكان، واكتب الاسم ثم أضف.', hConn: 'اضغط نقطة في دور، غيّر الدور، ثم اضغط نقطة في الدور التاني.', hRoom: 'اضغط لرسم حدود الغرفة، وارجع للنقطة الأولى أو اضغط "إنهاء".', hSelect: 'اضغط على نقطة أو مكان أو ممر لتعديله. اسحب النقط لتحريكها.',
     floors: 'الأدوار', addFloor: 'إضافة دور', delFloor: 'حذف آخر دور', floorName: 'اسم الدور', plan: 'صورة مخطط هذا الدور', uploadPlan: 'رفع صورة', rmPlan: 'إزالة الصورة', width: 'العرض (متر)', height: 'الطول (متر)',
     nameEn: 'الاسم بالإنجليزي', nameAr: 'الاسم بالعربي', type: 'النوع', ent: 'مدخل', wc: 'خدمات', shop: 'محل', other: 'أخرى', addPlace: 'أضف المكان', cancel: 'إلغاء', del: 'حذف', finish: 'إنهاء الغرفة', rooms: 'الغرف في هذا الدور',
     lift: 'مصعد', esc: 'سلم متحرك', noFloor: 'أضف دور الأول.', tapNode: 'اضغط على نقطة ممر.', connNext: 'غيّر الدور واضغط النقطة التانية.', needName: 'اكتب اسم المكان.', tapMap: 'اضغط على الخريطة لتحديد مكان الإضافة.',
     selNode: 'نقطة ممر', selPlace: 'مكان', selEdge: 'ممر', none: 'لا يوجد تحديد.', stats: 'نقاط: {n} · ممرات: {e} · أماكن: {p}', ok: 'الخريطة سليمة ✓ كل الأماكن متصلة.', noPlaces: 'لسه مفيش أماكن.', disc: '{n} مكان غير متصل بباقي الشبكة (متحدد بدايرة حمرا).', isolated: '{n} نقطة معزولة.', rmFloorFirst: 'امسح نقاط الدور الأول.' },
-  en: { wca: 'Accessible restroom', food: 'Food & drink', title: 'Map editor', save: 'Save', check: 'Check', undo: 'Undo', close: 'Close', saved: 'Map saved ✓', unsaved: 'You have unsaved changes. Close anyway?', unpub: 'The building was hidden because its map is incomplete or disconnected.',
+  en: { details: 'Place details', descAr: 'Description (Arabic)', descEn: 'Description (English)', hours: 'Opening hours', phone: 'Phone', exportMap: 'Export', importMap: 'Import', importAsk: 'Importing replaces the current map (Ctrl+Z undoes it, and nothing is saved until you press Save). Continue?', importBad: 'That file is not a valid map.', imported: 'Imported. Review the map, then save.', wca: 'Accessible restroom', food: 'Food & drink', title: 'Map editor', save: 'Save', check: 'Check', undo: 'Undo', close: 'Close', saved: 'Map saved ✓', unsaved: 'You have unsaved changes. Close anyway?', unpub: 'The building was hidden because its map is incomplete or disconnected.',
     path: 'Draw walkways', place: 'Add place', conn: 'Lift / escalator', room: 'Draw room', select: 'Select & edit',
     hPath: 'Tap to add walkway points. Tap an existing point to join it. Esc ends the line.', hPlace: 'Tap the map to pick the spot, type a name, then add.', hConn: 'Tap a point on one floor, switch floor, then tap a point on the other.', hRoom: 'Tap to outline a room; return to the first point or press Finish.', hSelect: 'Tap a point, place or walkway to edit it. Drag points to move them.',
     floors: 'Floors', addFloor: 'Add floor', delFloor: 'Delete last floor', floorName: 'Floor name', plan: 'Floor-plan image for this floor', uploadPlan: 'Upload image', rmPlan: 'Remove image', width: 'Width (m)', height: 'Height (m)',
@@ -152,7 +152,7 @@ function side() {
   if (tool === 'select') {
     h += '<div class="card">';
     if (!s) h += `<span class="mu">${et('none')}</span>`;
-    else if (s.type === 'place') { const p = ed.places[s.i]; h += `<b>${et('selPlace')}</b>${field('edsen', et('nameEn'), p.en)}${field('edsar', et('nameAr'), p.ar)}<label class="lbl">${et('type')}<select id="edstype" class="field">${['shop', 'food', 'ent', 'wc', 'wca', 'other'].map((x) => `<option value="${x}" ${p.type === x ? 'selected' : ''}>${et(x)}</option>`).join('')}</select></label>`; }
+    else if (s.type === 'place') { const p = ed.places[s.i]; h += `<b>${et('selPlace')}</b>${field('edsen', et('nameEn'), p.en)}${field('edsar', et('nameAr'), p.ar)}<label class="lbl">${et('type')}<select id="edstype" class="field">${['shop', 'food', 'ent', 'wc', 'wca', 'other'].map((x) => `<option value="${x}" ${p.type === x ? 'selected' : ''}>${et(x)}</option>`).join('')}</select></label><b>${et('details')}</b>${field('edsdar', et('descAr'), (p.info || {}).d_ar || '')}${field('edsden', et('descEn'), (p.info || {}).d_en || '')}${field('edshours', et('hours'), (p.info || {}).hours || '')}${field('edsphone', et('phone'), (p.info || {}).phone || '')}`; }
     else h += `<b>${et(s.type === 'node' ? 'selNode' : 'selEdge')}</b>`;
     if (s) h += `<button class="btn sm d" data-act="delSel" style="margin-top:8px">${et('del')}</button>`;
     h += '</div>';
@@ -169,7 +169,7 @@ function side() {
 }
 function chrome() {
   $('edtitle').textContent = `${et('title')} — ${ed.name}`;
-  $('edsave').textContent = et('save'); $('edcheck').textContent = et('check'); $('edundo').textContent = et('undo'); $('edclose').textContent = et('close');
+  $('edsave').textContent = et('save'); $('edexport').textContent = et('exportMap'); $('edimportbtn').textContent = et('importMap'); $('edcheck').textContent = et('check'); $('edundo').textContent = et('undo'); $('edclose').textContent = et('close');
   $('edtools').innerHTML = TOOLS.map(([k, i]) => `<button class="${ed.tool === k ? 'on' : ''}" data-tool="${k}" title="${et(k)}" aria-label="${et(k)}">${i}</button>`).join('');
 }
 function setView(i) { ed.view = i; ed.last = null; ed.roomPts = []; ed.pendPlace = null; ed.sel = null; $('edfl').dataset.k = ''; redraw(); side(); }
@@ -196,11 +196,13 @@ $('edside').addEventListener('click', (e) => {
     const en = $('edpen').value.trim(), ar = $('edpar').value.trim(), pp = ed.pendPlace;
     if (!en && !ar) return toast(et('needName')); if (!pp) return toast(et('tapMap'));
     snap(); let node = pp.node; if (!node) { const n = addNode(pp.f, pp.x, pp.y), near = nearest(n); if (near) addEdge(n.id, near.id, 0); node = n.id; }
-    ed.places.push({ en: en || ar, ar: ar || en, f: pp.f, node, type: $('edptype').value, pid: null, orig: null }); ed.pendPlace = null; redraw(); side();
+    ed.places.push({ en: en || ar, ar: ar || en, f: pp.f, node, type: $('edptype').value, pid: null, info: {}, orig: null }); ed.pendPlace = null; redraw(); side();
   }
 });
 $('edside').addEventListener('input', (e) => {
   if (!ed || ed.sel?.type !== 'place') return; const p = ed.places[ed.sel.i], id = e.target.id;
+  const detail = { edsdar: 'd_ar', edsden: 'd_en', edshours: 'hours', edsphone: 'phone' }[id];
+  if (detail) { (p.info ||= {})[detail] = e.target.value; ed.dirty = true; return; }
   if (id === 'edsen') p.en = e.target.value; else if (id === 'edsar') p.ar = e.target.value; else return;
   ed.dirty = true; redraw();
 });
@@ -235,15 +237,15 @@ window.openEditor = async function () {
   const r = await api(`venues/${S.venue}/map`), m = r.map, nodes = m.N.map(([f, x, y]) => ({ id: uid++, f, x, y }));
   const v = S.venues.find((x) => x.id === S.venue) || { name_ar: '', name_en: '' };
   ed = { venue: S.venue, name: vn(v), floors: [...m.floors], W: m.W, H: m.H, nodes, nm: null, version: r.version, view: Math.max(0, m.floors.indexOf('F1')), tool: 'path', sel: null, last: null, pend: null, pendPlace: null, roomPts: [], rooms: [], undo: [], dirty: false, conn: 1, issues: null, disc: [], good: false, vb: null,
-    edges: m.E.map(([a, b, , flag]) => ({ a: nodes[a].id, b: nodes[b].id, flag })), places: m.P.map((p, i) => ({ en: p[0], ar: p[1], f: p[2], node: nodes[p[3]].id, type: p[4], pid: p[5] || null, orig: i })),
+    edges: m.E.map(([a, b, , flag]) => ({ a: nodes[a].id, b: nodes[b].id, flag })), places: m.P.map((p, i) => ({ en: p[0], ar: p[1], f: p[2], node: nodes[p[3]].id, type: p[4], pid: p[5] || null, info: { ...((r.info || {})[p[5]] || {}) }, orig: i })),
     raw: r.spaces ? [...r.spaces] : [], plans: Object.fromEntries(r.plans.map((f) => [f, 'srv'])), origCount: m.P.length };
   while (ed.raw.length < ed.floors.length) ed.raw.push('');
   rebuild(); $('ed').hidden = false; document.body.style.overflow = 'hidden'; $('edfl').dataset.k = '';
   chrome(); fit(); side();
 };
 window.edRedraw = () => { if (ed && !$('ed').hidden) redraw(); };
-$('edsave').onclick = async () => {
-  check(); const idx = new Map(ed.nodes.map((n, i) => [n.id, i]));
+function payload() {
+  const idx = new Map(ed.nodes.map((n, i) => [n.id, i]));
   const taken = new Set(ed.places.map((p) => p.pid).filter(Boolean));
   ed.places.forEach((p) => {   // stable ids for QR codes / share links: assigned once, never changed
     if (p.pid) return;
@@ -260,8 +262,13 @@ $('edsave').onclick = async () => {
   for (let o = 0; o < ed.origCount; o++) if (!(o in remap)) remap[o] = null;
   const spaces = ed.floors.map((_, f) => (ed.raw[f] || '') + ed.rooms.filter((r) => r.f === f).map((r) => 'M' + r.pts.map((p) => `${p[0]},${r1(ed.H - p[1])}`).join('L') + 'Z').join(''));
   const plans = {}; Object.entries(ed.plans).forEach(([f, v]) => { if (v !== 'srv') plans[f] = v; });
+  const info = {}; ed.places.forEach((p) => { const i = p.info || {}, o = {}; for (const k of ['d_ar', 'd_en', 'hours', 'phone']) if (i[k] && String(i[k]).trim()) o[k] = String(i[k]).trim(); if (Object.keys(o).length) info[p.pid] = o; });
+  return { map, spaces, plans, remap, info };
+}
+$('edsave').onclick = async () => {
+  check(); const { map, spaces, plans, remap, info } = payload();
   try {
-    const r = await api(`venues/${ed.venue}/map`, 'PUT', { map, spaces, plans, remap });
+    const r = await api(`venues/${ed.venue}/map`, 'PUT', { map, spaces, plans, remap, info });
     ed.version = r.version; ed.origCount = ed.places.length; ed.places.forEach((p, i) => { p.orig = i; });
     ed.raw = spaces; ed.rooms = []; Object.keys(ed.plans).forEach((f) => { if (ed.plans[f] !== 'srv') ed.plans[f] = ed.plans[f] ? 'srv' : undefined; });
     ed.dirty = false; ed.undo = []; toast(et(r.unpublished ? 'unpub' : 'saved')); await load(); redraw(); side();
@@ -273,3 +280,28 @@ $('edclose').onclick = async () => {
   try { await loadVenue(S.venue); } catch (e) { oops(e); }
 };
 })();
+
+/* ---------- export / import (backup a map, or copy it to another building) ---------- */
+$('edexport').onclick = () => {
+  const { map, spaces, info } = payload(), v = S.venues.find((x) => x.id === ed.venue);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ format: 'indoor-navigator-map', version: 1, map, spaces, info }, null, 1)], { type: 'application/json' }));
+  a.download = `${(v && v.slug) || 'building'}-map.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+};
+$('edimportbtn').onclick = () => $('edimport').click();
+$('edimport').onchange = async (e) => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file || !ed) return;
+  try {
+    const j = JSON.parse(await file.text()), m = j.map;
+    if (!m || !Array.isArray(m.floors) || !Array.isArray(m.N) || !Array.isArray(m.E) || !Array.isArray(m.P) || !(m.W > 0) || !(m.H > 0)) throw new Error('bad');
+    if (!confirm(et('importAsk'))) return;
+    const oldByPid = new Map(ed.places.filter((p) => p.pid && p.orig !== null).map((p) => [p.pid, p.orig]));   // keep reports attached to places that exist in both
+    snap();
+    const nodes = m.N.map(([f, x, y]) => ({ id: uid++, f, x, y }));
+    ed.floors = [...m.floors]; ed.W = m.W; ed.H = m.H; ed.nodes = nodes;
+    ed.edges = m.E.map(([a, b, , flag]) => ({ a: nodes[a].id, b: nodes[b].id, flag }));
+    ed.places = m.P.map((p) => ({ en: p[0], ar: p[1], f: p[2], node: nodes[p[3]].id, type: p[4], pid: p[5] || null, info: { ...((j.info || {})[p[5]] || {}) }, orig: oldByPid.has(p[5]) ? oldByPid.get(p[5]) : null }));
+    ed.raw = Array.isArray(j.spaces) ? [...j.spaces] : []; while (ed.raw.length < ed.floors.length) ed.raw.push('');
+    ed.rooms = []; ed.sel = ed.last = ed.pend = ed.pendPlace = null; ed.roomPts = []; ed.view = 0; ed.issues = null; ed.dirty = true; rebuild();
+    $('edfl').dataset.k = ''; chrome(); fit(); side(); toast(et('imported'));
+  } catch { toast(et('importBad')); }
+};

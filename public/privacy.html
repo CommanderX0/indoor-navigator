@@ -1,28 +1,50 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0e7c7b"><title>Darb — Privacy Policy</title><link rel="stylesheet" href="/style.css"><style>.legal-page{max-width:900px;margin:28px auto;padding:24px;background:var(--sf);border:1px solid var(--bd);border-radius:16px}.legal-page h1,.legal-page h2{color:var(--tx)}.legal-page p,.legal-page li{line-height:1.8}.legal-nav{display:flex;gap:16px;flex-wrap:wrap}.legal-page a{color:var(--pr2)}.legal-warning{padding:12px;border:1px solid #d97706;border-radius:10px;background:#fff7ed;color:#7c2d12}</style></head><body><main class="legal-page">
-<nav class="legal-nav"><a href="/">Darb home</a><a href="/terms.html">Terms of Use</a><a href="/delete-account.html">Delete account</a></nav>
-<h1>Darb (درب) — Privacy Policy</h1><p><strong>Last updated: 12 December 2026 · Draft for project review</strong></p>
-<div class="legal-warning"><strong>Before public launch:</strong> replace the publisher/contact placeholders and obtain a review from an Egyptian data-protection lawyer. This template describes the current application code; it is not a certification of legal compliance.</div>
-<h2>1. Who operates Darb</h2><p>Publisher / data controller: <strong>[Add the responsible person or legal entity]</strong>. Privacy contact: <strong>[Add a monitored privacy email address]</strong>. Do not publish the service until these details are completed.</p>
-<h2>2. Data we process</h2><ul><li>Account details: display name, email address, account role, email-verification state and the time the Terms of Use were accepted.</li><li>Authentication data: a salted password hash, session/version data and short-lived email verification or password-reset token hashes. Plain-text passwords are not stored.</li><li>Navigation-related account data: saved favourite places, obstacle reports submitted by the account, and votes/confirmations.</li><li>Building administration data: the buildings an account is authorised to manage and relevant administrative audit events.</li><li>Technical data: basic HTTP request and error logs produced by the hosting environment. If an error-alert webhook is configured, server-side errors are sent to that endpoint with the application name, status, route and timestamp.</li></ul>
-<h2>3. Location and device permissions</h2><p>The current version does not request GPS location or continuously track a user's physical location. A user selects a starting point on the map or opens a location-specific QR link. The QR link may contain a building and starting-place identifier in its URL. The PWA stores its app shell and previously loaded building/map data on the device for offline use. Signing in or out clears the app's cached API data.</p>
-<h2>4. Why we use data</h2><p>We use this information to create and secure accounts, calculate routes, save favourites, submit and verify obstacle reports, administer buildings, provide password/email messages, maintain service reliability and respond to security incidents.</p>
-<h2>5. Service providers and sharing</h2><p>Depending on deployment configuration, data may be stored by the hosting provider and sent to the configured email delivery provider (Resend) for verification and password-reset messages. An optional error-alert webhook may receive server error metadata. The current source code does not include advertising or third-party analytics SDKs. Configure and disclose the actual providers used by the live deployment before launch. We do not sell personal data.</p>
-<h2>6. Retention</h2><p>Resolved and rejected obstacle reports, related votes, and administrative audit entries are automatically pruned after the configured retention period (365 days by default). Used or expired email tokens are removed by maintenance. Active user accounts remain until the account holder deletes the account or an administrator handles the account under the service rules. Backups may contain data that existed when the snapshot was created; local rolling backups keep the latest seven snapshots and any external backup retention must be configured by the operator. Deleted information may therefore remain in an isolated backup until that backup expires or is overwritten.</p>
-<h2>7. Access, export and deletion</h2><p>Signed-in users can download a JSON export from the account menu. Users can initiate account deletion in the app or use the <a href="/delete-account.html">external account deletion page</a>. Deletion requires the current password and removes the account, favourites, submitted reports, votes, email tokens, building-admin assignments and associated audit entries. The last active administrator must add another administrator before deletion. Backup copies are removed only under the backup retention cycle described above.</p>
-<h2>8. Security</h2><p>The application uses salted scrypt password hashing, signed expiring sessions, HTTPS enforcement when deployed with the provided configuration, security headers, rate limits and role-based access checks. No system is perfectly secure. Operators must protect deployment secrets, restrict database/backup access, configure durable storage and monitor the running service.</p>
-<h2>9. Children's privacy</h2><p>Darb is a general-purpose building navigation tool and is not designed to collect data from children. The operator must determine and implement any age-related requirements before opening registration to minors.</p>
-<h2>10. Changes and contact</h2><p>This policy must be updated when data flows, hosting, email, analytics, retention or legal requirements change. Questions and data requests: <strong>[Add a monitored privacy email address]</strong>.</p>
-<hr><h2>سياسة الخصوصية — النسخة العربية</h2>
-<p><strong>آخر تحديث: 12 ديسمبر 2026 · مسودة للمراجعة قبل الإطلاق</strong></p>
-<h2>1. الجهة المسؤولة عن درب</h2><p>ناشر الخدمة / المتحكم في البيانات: <strong>[أضف اسم الشخص أو الكيان المسؤول]</strong>. بريد الخصوصية: <strong>[أضف بريدًا فعّالًا لمتابعة طلبات الخصوصية]</strong>. لا تنشر الخدمة قبل استكمال هذه البيانات.</p>
-<h2>2. البيانات التي نعالجها</h2><ul><li>بيانات الحساب: الاسم الظاهر، وعنوان البريد الإلكتروني، ونوع الحساب، وحالة تأكيد البريد، ووقت الموافقة على شروط الاستخدام.</li><li>بيانات المصادقة: تجزئة كلمة المرور مع قيمة عشوائية مضافة (salt)، وبيانات إصدار الجلسة، وتجزئات مؤقتة لروابط تأكيد البريد واستعادة كلمة المرور. لا نخزن كلمات المرور كنص واضح.</li><li>بيانات استخدام الملاحة المرتبطة بالحساب: الأماكن المفضلة، وبلاغات العوائق التي يرسلها المستخدم، وتصويتاته أو تأكيداته.</li><li>بيانات إدارة المباني: المباني التي يملك الحساب صلاحية إدارتها، وسجلات العمليات الإدارية ذات الصلة.</li><li>البيانات التقنية: سجلات طلبات HTTP والأخطاء الأساسية التي تنتجها بيئة الاستضافة. عند ضبط رابط تنبيه للأخطاء، قد تُرسل إليه معلومات محدودة عن خطأ الخادم مثل اسم التطبيق والمسار والحالة ووقت الحدوث.</li></ul>
-<h2>3. الموقع الجغرافي وأذونات الجهاز</h2><p>الإصدار الحالي لا يطلب إذن GPS ولا يتتبع الموقع الفعلي للمستخدم بصورة مستمرة. يختار المستخدم نقطة البداية من الخريطة أو يفتح رابط QR خاصًا بموقع محدد. وقد يحتوي رابط QR على معرّف المبنى ونقطة البداية. يحفظ التطبيق غلافه وبعض بيانات المباني والخرائط التي سبق تحميلها على الجهاز لدعم الاستخدام دون اتصال. وعند تسجيل الدخول أو الخروج، يمسح التطبيق بيانات API المخزنة مؤقتًا.</p>
-<h2>4. أغراض استخدام البيانات</h2><p>نستخدم البيانات لإنشاء الحسابات وحمايتها، وحساب المسارات، وحفظ الأماكن المفضلة، واستقبال بلاغات العوائق ومراجعتها، وإدارة المباني، وإرسال رسائل تأكيد البريد واستعادة كلمة المرور، وتحسين موثوقية الخدمة والاستجابة للحوادث الأمنية.</p>
-<h2>5. مقدمو الخدمات ومشاركة البيانات</h2><p>بحسب إعدادات النشر الفعلية، قد تُخزن البيانات لدى مزود الاستضافة، وقد تُرسل رسائل تأكيد البريد واستعادة كلمة المرور عبر مزود إرسال البريد الذي يضبطه المشغل (مثل Resend). وقد يستقبل رابط تنبيه الأخطاء الاختياري بيانات وصفية محدودة عن أخطاء الخادم. لا يتضمن الكود الحالي أدوات إعلانات أو حزم تحليلات خارجية. يجب على المشغل الإفصاح عن جميع المزودين الفعليين ومواقع المعالجة قبل الإطلاق. لا نبيع البيانات الشخصية.</p>
-<h2>6. مدة الاحتفاظ</h2><p>تُحذف البلاغات التي تم حلها أو رفضها، والتصويتات المرتبطة بها، وسجلات النشاط الإداري تلقائيًا بعد مدة الاحتفاظ المضبوطة (365 يومًا افتراضيًا). كما تُحذف رموز البريد المستخدمة أو المنتهية وفق مهمة الصيانة. يظل الحساب النشط موجودًا حتى يحذفه صاحبه أو تتخذ الإدارة إجراءً وفق قواعد الخدمة. وقد تحتوي النسخ الاحتياطية على بيانات كانت موجودة وقت إنشاء النسخة؛ يحتفظ التطبيق محليًا بآخر سبع نسخ دورية، ويجب على المشغل تحديد مدة احتفاظ النسخ الخارجية. وقد تظل البيانات المحذوفة داخل نسخة احتياطية معزولة حتى انتهاء مدتها أو استبدالها.</p>
-<h2>7. الوصول إلى البيانات وتصديرها وحذفها</h2><p>يمكن للمستخدم المسجل تنزيل ملف JSON ببياناته من قائمة الحساب. كما يمكنه بدء حذف الحساب من داخل التطبيق أو عبر <a href="/delete-account.html">صفحة حذف الحساب الخارجية</a>. يتطلب الحذف إدخال كلمة المرور الحالية، ويزيل الحساب والمفضلة والبلاغات التي أرسلها المستخدم والتصويتات ورموز البريد وصلاحيات إدارة المباني وسجلات النشاط المرتبطة بالحساب. يجب على آخر مدير نشط تعيين مدير آخر قبل حذف حسابه. تُزال النسخ الاحتياطية وفق دورة الاحتفاظ الموضحة أعلاه، ولا تُحذف بالضرورة في اللحظة نفسها.</p>
-<h2>8. الأمان</h2><p>يستخدم التطبيق تجزئة كلمات المرور بخوارزمية scrypt مع salt، وجلسات موقعة محدودة الصلاحية، وفرض HTTPS عند النشر بالإعدادات المرفقة، وترويسات أمان، وحدودًا لمعدلات الطلبات، وفحوص صلاحيات الأدوار. لا توجد منظومة آمنة بنسبة مطلقة. يجب على مشغل الخدمة حماية أسرار النشر، وتقييد الوصول إلى قاعدة البيانات والنسخ الاحتياطية، وإعداد التخزين الدائم ومراقبة الخدمة.</p>
-<h2>9. خصوصية الأطفال</h2><p>درب أداة عامة للملاحة داخل المباني، ولم يُصمم لجمع بيانات الأطفال. على المشغل تحديد وتنفيذ المتطلبات المتعلقة بالعمر قبل فتح التسجيل للقاصرين.</p>
-<h2>10. التغييرات والتواصل</h2><p>يجب تحديث هذه السياسة عند تغيير أنواع البيانات أو أغراض المعالجة أو الاستضافة أو مزود البريد أو التحليلات أو مدة الاحتفاظ أو المتطلبات القانونية. للاستفسارات وطلبات البيانات: <strong>[أضف بريدًا فعّالًا لمتابعة طلبات الخصوصية]</strong>.</p>
-<p><strong>تنبيه مهم:</strong> هذه مسودة تقنية تصف سلوك الكود الحالي، وليست استشارة قانونية أو شهادة امتثال. يجب استكمال هوية الجهة المسؤولة وبيانات التواصل ومراجعة السياسة لدى مختص قانوني مصري قبل استقبال مستخدمين حقيقيين.</p>
-</main></body></html>
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · سياسة الخصوصية</title>
+<style>body{font:16px/1.7 system-ui,Tahoma,sans-serif;max-width:760px;margin:0 auto;padding:20px;color:#10302d;background:#fff}h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:1.6em}a{color:#0a5f5e}mark{background:#fde68a;color:#10302d}.todo{background:#fee2e2;border:1px solid #fecaca;padding:8px 12px;border-radius:8px;color:#7f1d1d}section[lang=ar]{direction:rtl;border-top:2px solid #dbe5e3;margin-top:2.5em;padding-top:1em}@media(prefers-color-scheme:dark){body{background:#0e1a19;color:#e6f1ef}a{color:#43d0bf}}</style></head><body>
+<p class="todo template-note">Template: replace the highlighted placeholders, have a lawyer review it for your country, then delete this box.</p>
+<section lang="en">
+<h1>Privacy policy</h1>
+<p>Operator: <mark>[OPERATOR NAME]</mark> · Contact: <mark>[CONTACT EMAIL]</mark> · Last updated: <mark>[DATE]</mark></p>
+<h2>What we collect</h2>
+<ul>
+<li><b>Account:</b> name, email address, role, and your password stored only as a salted hash (we cannot read it).</li>
+<li><b>Your activity:</b> obstacle reports you create, confirmations you give, and your favourite places.</li>
+<li><b>Anonymous usage counters:</b> how many routes or place views a building had per day (for example "route A→B: 12"). They contain no name, account, IP address or device identifier. If your browser sends "Do Not Track", the app sends nothing.</li>
+<li><b>On your device:</b> a sign-in token, your language, and saved building data so the app works offline. Signing out clears the cached account data.</li>
+<li>Your IP address is used only in memory to limit abuse (rate limiting) and is not stored.</li>
+</ul>
+<h2>Why</h2>
+<p>To provide navigation, show community obstacle reports, moderate abuse, and help building administrators understand how their building is used.</p>
+<h2>Sharing</h2>
+<p>We do not sell your data. If email is enabled, your email address is sent to our email provider only to deliver verification and password-reset messages. Hosting providers process the data on our behalf.</p>
+<h2>How long we keep it</h2>
+<p>Account data until you delete your account. After deletion, reports you made remain as anonymous community information (your name is removed). Usage counters are kept for about 13 months. Backups may contain deleted data for up to <mark>[N]</mark> days.</p>
+<h2>Your rights</h2>
+<p>In the app, open the account menu to <b>download your data</b> or <b>delete your account</b> instantly. For anything else, contact us at the address above.</p>
+<h2>Changes</h2><p>We will update this page when the service changes.</p>
+<p><a href="/terms.html">Terms of use</a></p>
+</section>
+<section lang="ar">
+<h1>سياسة الخصوصية</h1>
+<p>الجهة المشغّلة: <mark>[اسم الجهة]</mark> · التواصل: <mark>[البريد الإلكتروني]</mark> · آخر تحديث: <mark>[التاريخ]</mark></p>
+<h2>البيانات التي نجمعها</h2>
+<ul>
+<li><b>الحساب:</b> الاسم والبريد الإلكتروني والصلاحية، وكلمة المرور مخزّنة كبصمة مشفّرة فقط (مش بنقدر نقراها).</li>
+<li><b>نشاطك:</b> البلاغات اللي بتعملها والتأكيدات اللي بتديها والأماكن المفضلة.</li>
+<li><b>عدّادات استخدام مجهولة:</b> عدد المسارات أو مشاهدات الأماكن في كل مبنى يومياً (مثلاً "مسار أ←ب: 12"). مفيهاش اسم ولا حساب ولا عنوان IP ولا معرّف جهاز. ولو متصفحك مفعّل "عدم التتبع" التطبيق مبيبعتش حاجة.</li>
+<li><b>على جهازك:</b> رمز تسجيل الدخول واللغة وبيانات المباني المحفوظة للعمل بدون إنترنت. تسجيل الخروج بيمسح بيانات الحساب المحفوظة.</li>
+<li>عنوان الـ IP بيُستخدم في الذاكرة فقط لمنع إساءة الاستخدام، ومبيتخزنش.</li>
+</ul>
+<h2>ليه</h2>
+<p>لتقديم خدمة التنقل، وعرض بلاغات المجتمع عن العوائق، وإدارة الإساءة، ومساعدة مديري المباني على فهم استخدام مبناهم.</p>
+<h2>المشاركة</h2>
+<p>مبنبيعش بياناتك. لو الإيميل مفعّل، بريدك بيروح لمزوّد الإيميل لإرسال رسائل التأكيد واستعادة كلمة المرور فقط. ومزوّد الاستضافة بيعالج البيانات نيابةً عنّا.</p>
+<h2>مدة الاحتفاظ</h2>
+<p>بيانات الحساب لحد ما تحذف حسابك. بعد الحذف، البلاغات اللي عملتها بتفضل كمعلومة مجتمعية مجهولة (بيتشال اسمك). عدّادات الاستخدام بتتحفظ حوالي 13 شهر. النسخ الاحتياطية ممكن تحتوي بيانات محذوفة لحد <mark>[عدد]</mark> يوم.</p>
+<h2>حقوقك</h2>
+<p>من قائمة الحساب في التطبيق تقدر <b>تنزّل بياناتك</b> أو <b>تحذف حسابك</b> فوراً. ولأي طلب تاني تواصل معانا على العنوان أعلاه.</p>
+<h2>التعديلات</h2><p>هنحدّث الصفحة دي لما الخدمة تتغيّر.</p>
+<p><a href="/terms.html">شروط الاستخدام</a></p>
+</section>
+</body></html>
