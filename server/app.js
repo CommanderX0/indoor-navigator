@@ -477,7 +477,7 @@ function createApp(db, opts = {}) {
       if (u.pathname.startsWith('/api/')) { res.setHeader('Cache-Control', 'no-store'); return await handle(req, res, u); }
       const file = path.join(PUB, rel);
       if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('Not found'); }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', ...(rel === path.sep + 'sw.js' ? { 'Cache-Control': 'no-cache' } : {}) });
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|css|webmanifest)$/.test(rel) ? 'no-cache, must-revalidate' : 'public, max-age=3600' });
       fs.createReadStream(file).pipe(res);
     } catch (e) {
       const unexpected = !e.status || e.status >= 500, id = crypto.randomBytes(3).toString('hex');
