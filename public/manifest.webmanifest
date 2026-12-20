@@ -1,6 +1,6 @@
 {
-  "name": "Indoor Navigator",
-  "short_name": "Navigator",
+  "name": "Darb",
+  "short_name": "Darb",
   "description": "Indoor navigation with accessible routes and live obstacle reports",
   "start_url": "/",
   "scope": "/",
