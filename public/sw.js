@@ -1,8 +1,8 @@
 /* Service worker: the app shell and the building data keep working without a connection.
    Strategy: network first (always fresh when online), cached copy when offline. Writes are never intercepted. */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = 'shell-' + VERSION, API_CACHE = 'api-' + VERSION;
-const SHELL = ['/', '/style.css', '/js/routing.js', '/js/qr.js', '/js/app.js', '/js/editor.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const SHELL = ['/', '/style.css?v=4', '/js/routing.js?v=4', '/js/qr.js?v=4', '/js/app.js?v=4', '/js/editor.js?v=4', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 // read-only data needed to find routes offline: buildings, maps, floor plans, reports, favourites
 const CACHEABLE_API = /^\/api\/(venues(\/\d+\/(map|plan\/\d+))?|reports|favorites)$/;
 
